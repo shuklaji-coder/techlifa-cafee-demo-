@@ -1,0 +1,958 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  ChefHat,
+  ExternalLink,
+  ImagePlus,
+  Palette,
+  Plus,
+  QrCode,
+  Save,
+  Sparkles,
+  Trash2,
+  Utensils,
+} from "lucide-react";
+import {
+  BadgeType,
+  CafeConfig,
+  CafeSkin,
+  MenuCategory,
+  MenuItem,
+} from "@/types/cafe";
+import { CAFE_SKINS, getSkinStyleVars } from "@/lib/skins";
+import { formatMoney } from "@/lib/format";
+import {
+  deleteMenuItem,
+  fetchCafeBundle,
+  reorderCategories,
+  saveCafeBranding,
+  saveMenuItem,
+  seedCafeToFirestore,
+  uploadCafeImage,
+} from "@/lib/store";
+import {
+  DEFAULT_CAFE_SLUG,
+  isFirebaseConfigured,
+} from "@/lib/firebase/config";
+import {
+  CafeLogo,
+  DietaryMark,
+  ShimmerImage,
+} from "@/components/ui/MotionPrimitives";
+import { QrGeneratorPanel } from "./QrGeneratorPanel";
+
+type AdminTab = "menu" | "branding" | "qr";
+
+const EMPTY_ITEM = (cafeId: string, categoryId: string): MenuItem => ({
+  id:
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `item-${Date.now()}`,
+  cafeId,
+  categoryId,
+  name: "",
+  description: "",
+  price: 250,
+  imageUrl: "/images/menu/pour-over.jpg",
+  imageAlt: "Specialty cafe dish",
+  isVeg: true,
+  rating: 4.8,
+  prepTimeMins: 8,
+  badges: [],
+  isChefsPick: false,
+  inStock: true,
+  sizes: [],
+  addons: [],
+  sortOrder: 99,
+});
+
+export function AdminDashboard() {
+  const [tab, setTab] = useState<AdminTab>("menu");
+  const [cafe, setCafe] = useState<CafeConfig | null>(null);
+  const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Item editor state
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [isNewItem, setIsNewItem] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [syncingFirestore, setSyncingFirestore] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  const loadAll = useCallback(async () => {
+    const bundle = await fetchCafeBundle(DEFAULT_CAFE_SLUG);
+    setCafe(bundle.cafe);
+    setCategories(bundle.categories);
+    setItems(bundle.items);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleToggleStock = async (item: MenuItem) => {
+    const updated = { ...item, inStock: !item.inStock };
+    setItems((prev) => prev.map((i) => (i.id === item.id ? updated : i)));
+    await saveMenuItem(updated, false);
+    showToast(
+      `${item.name} marked ${updated.inStock ? "In Stock" : "Out of Stock"}`
+    );
+  };
+
+  const handleDeleteItem = async (item: MenuItem) => {
+    if (!cafe) return;
+    setItems((prev) => prev.filter((i) => i.id !== item.id));
+    await deleteMenuItem(cafe.id, item.id);
+    showToast(`Deleted "${item.name}"`);
+  };
+
+  const handleMoveCategory = async (index: number, dir: -1 | 1) => {
+    if (!cafe) return;
+    const target = index + dir;
+    if (target < 0 || target >= categories.length) return;
+    const copy = [...categories];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(target, 0, moved);
+    const saved = await reorderCategories(cafe.id, copy);
+    setCategories(saved);
+    showToast("Category order updated");
+  };
+
+  const handlePhotoUpload = async (
+    file: File,
+    onDone: (url: string) => void
+  ) => {
+    if (!cafe) return;
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadCafeImage(file, cafe.id);
+      onDone(url);
+      showToast("Photo uploaded");
+    } catch {
+      showToast("Could not upload photo");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleSyncToFirestore = async () => {
+    if (!cafe || syncingFirestore) return;
+    setSyncingFirestore(true);
+    try {
+      const ok = await seedCafeToFirestore(cafe, categories, items);
+      showToast(
+        ok
+          ? "Synced menu & branding to Firebase Firestore!"
+          : "Firestore sync requires Firebase permissions or sign-in."
+      );
+    } catch {
+      showToast("Firestore write blocked by security rules. Sign in or enable test mode.");
+    } finally {
+      setSyncingFirestore(false);
+    }
+  };
+
+  const handleSaveItemForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    const cleanItem: MenuItem = {
+      ...editingItem,
+      name: editingItem.name.trim(),
+      description: editingItem.description.trim(),
+      imageAlt: editingItem.imageAlt.trim() || editingItem.name.trim(),
+    };
+    const saved = await saveMenuItem(cleanItem, isNewItem);
+    setItems((prev) =>
+      isNewItem
+        ? [...prev, saved]
+        : prev.map((i) => (i.id === saved.id ? saved : i))
+    );
+    setEditingItem(null);
+    showToast(isNewItem ? "Menu item added" : "Menu item saved");
+  };
+
+  const handleSaveBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cafe) return;
+    const saved = await saveCafeBranding(cafe);
+    setCafe(saved);
+    showToast("Cafe branding saved & synced live!");
+  };
+
+  const toggleBadge = (badge: BadgeType) => {
+    if (!editingItem) return;
+    const exists = editingItem.badges.includes(badge);
+    setEditingItem({
+      ...editingItem,
+      badges: exists
+        ? editingItem.badges.filter((b) => b !== badge)
+        : [...editingItem.badges, badge],
+    });
+  };
+
+  if (loading || !cafe) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-bg text-ink">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+      </div>
+    );
+  }
+
+  const skinVars = getSkinStyleVars(cafe.skin, cafe.accentOverride);
+
+  return (
+    <div
+      style={skinVars as React.CSSProperties}
+      className="min-h-dvh bg-bg text-ink"
+    >
+      {/* Toast */}
+      {toast && (
+        <div
+          role="status"
+          className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full border border-accent/50 bg-surface-elevated px-4 py-2.5 text-xs font-semibold text-ink shadow-glow"
+        >
+          <Check className="h-4 w-4 text-accent" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* Header */}
+      <header className="no-print sticky top-0 z-30 border-b border-border bg-surface/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <CafeLogo name={cafe.name} logoUrl={cafe.logoUrl} size={42} />
+            <div>
+              <h1 className="font-serif text-xl font-semibold sm:text-2xl">
+                {cafe.name} · Studio
+              </h1>
+              <p className="text-xs text-muted">
+                Menu CMS, Branding Skins & Table QR Cards
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/${cafe.slug}`}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-surface-elevated px-3 text-xs font-semibold text-ink hover:border-accent/50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Preview Guest Menu</span>
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </Link>
+
+            <Link
+              href="/kitchen"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink"
+            >
+              <ChefHat className="h-3.5 w-3.5" />
+              <span>Kitchen Board</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="mx-auto mt-3 flex max-w-6xl gap-2 overflow-x-auto pb-0.5">
+          {(
+            [
+              { id: "menu", label: "Menu & Stock", icon: Utensils },
+              { id: "branding", label: "Cafe Branding", icon: Palette },
+              { id: "qr", label: "Table QR Cards", icon: QrCode },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
+                  active
+                    ? "bg-accent text-accent-ink"
+                    : "border border-border bg-surface-elevated text-muted hover:text-ink"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {/* TAB 1: MENU & STOCK */}
+        {tab === "menu" && (
+          <div className="space-y-8">
+            {/* Category Order Bar */}
+            <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-lg font-semibold text-ink">
+                    Category Sequence
+                  </h2>
+                  <p className="text-xs text-muted">
+                    Reorder how categories appear on the customer menu.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {isFirebaseConfigured() && (
+                    <button
+                      type="button"
+                      disabled={syncingFirestore}
+                      onClick={handleSyncToFirestore}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/10 px-4 text-xs font-semibold text-accent transition hover:bg-accent/20 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>
+                        {syncingFirestore
+                          ? "Syncing..."
+                          : "Sync Menu to Firestore"}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNewItem(true);
+                      setEditingItem(
+                        EMPTY_ITEM(cafe.id, categories[0]?.id ?? "")
+                      );
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold uppercase tracking-wider text-accent-ink shadow-glow"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Menu Item</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                {categories.map((cat, idx) => (
+                  <div
+                    key={cat.id}
+                    className="flex items-center justify-between rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5"
+                  >
+                    <span className="text-sm font-semibold text-ink">
+                      {idx + 1}. {cat.name}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveCategory(idx, -1)}
+                        aria-label={`Move ${cat.name} up`}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted hover:text-ink disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === categories.length - 1}
+                        onClick={() => handleMoveCategory(idx, 1)}
+                        aria-label={`Move ${cat.name} down`}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted hover:text-ink disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Menu Items List */}
+            <section className="space-y-4">
+              <h2 className="font-serif text-xl font-semibold text-ink">
+                Menu Items ({items.length})
+              </h2>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {items.map((item) => {
+                  const catName =
+                    categories.find((c) => c.id === item.categoryId)?.name ??
+                    "Menu";
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex gap-3.5 rounded-2xl border border-border bg-surface p-3.5"
+                    >
+                      <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl">
+                        <ShimmerImage
+                          src={item.imageUrl}
+                          alt={item.imageAlt}
+                          sizes="96px"
+                        />
+                      </div>
+
+                      <div className="flex min-w-0 flex-1 flex-col justify-between">
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <DietaryMark isVeg={item.isVeg} />
+                              <h3 className="truncate font-serif text-base font-semibold text-ink">
+                                {item.name}
+                              </h3>
+                            </div>
+                            <span className="shrink-0 text-sm font-bold text-accent">
+                              {formatMoney(item.price, cafe.currencySymbol)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-muted">
+                            {catName} · {item.prepTimeMins}m
+                            {item.isChefsPick ? " · Chef's Pick" : ""}
+                          </p>
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                          {/* Out of Stock Switch */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStock(item)}
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+                              item.inStock
+                                ? "border-veg/40 bg-veg/10 text-veg"
+                                : "border-nonveg/40 bg-nonveg/10 text-nonveg"
+                            }`}
+                          >
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                item.inStock ? "bg-veg" : "bg-nonveg"
+                              }`}
+                            />
+                            {item.inStock ? "In Stock" : "Out of Stock"}
+                          </button>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsNewItem(false);
+                                setEditingItem(item);
+                              }}
+                              className="h-8 rounded-lg border border-border bg-surface-elevated px-3 text-xs font-semibold text-ink hover:border-accent"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${item.name}`}
+                              onClick={() => handleDeleteItem(item)}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-nonveg hover:bg-nonveg/10"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 2: BRANDING & CONFIG */}
+        {tab === "branding" && (
+          <form
+            onSubmit={handleSaveBranding}
+            className="grid grid-cols-1 gap-6 lg:grid-cols-3"
+          >
+            <div className="space-y-5 rounded-2xl border border-border bg-surface p-5 lg:col-span-2">
+              <h2 className="font-serif text-xl font-semibold text-ink">
+                Cafe Identity & Tax Configuration
+              </h2>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="brand-name"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Cafe Name
+                  </label>
+                  <input
+                    id="brand-name"
+                    type="text"
+                    required
+                    value={cafe.name}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, name: e.target.value })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="brand-whatsapp"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    WhatsApp Order Number
+                  </label>
+                  <input
+                    id="brand-whatsapp"
+                    type="text"
+                    required
+                    value={cafe.whatsappNumber}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, whatsappNumber: e.target.value })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="brand-tagline"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Tagline
+                  </label>
+                  <input
+                    id="brand-tagline"
+                    type="text"
+                    value={cafe.tagline}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, tagline: e.target.value })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="brand-upi"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    UPI ID
+                  </label>
+                  <input
+                    id="brand-upi"
+                    type="text"
+                    value={cafe.upiId}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, upiId: e.target.value })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="brand-currency"
+                      className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                    >
+                      Symbol
+                    </label>
+                    <input
+                      id="brand-currency"
+                      type="text"
+                      value={cafe.currencySymbol}
+                      onChange={(e) =>
+                        setCafe({ ...cafe, currencySymbol: e.target.value })
+                      }
+                      className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="brand-gst"
+                      className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                    >
+                      GST %
+                    </label>
+                    <input
+                      id="brand-gst"
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      max={28}
+                      value={cafe.gstPercent}
+                      onChange={(e) =>
+                        setCafe({
+                          ...cafe,
+                          gstPercent: Number(e.target.value) || 0,
+                        })
+                      }
+                      className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="brand-address"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Cafe Address
+                  </label>
+                  <input
+                    id="brand-address"
+                    type="text"
+                    value={cafe.address}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, address: e.target.value })
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Logo Upload */}
+              <div>
+                <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Cafe Logo
+                </span>
+                <div className="mt-2 flex items-center gap-4">
+                  <CafeLogo
+                    name={cafe.name}
+                    logoUrl={cafe.logoUrl}
+                    size={54}
+                  />
+                  <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 text-xs font-semibold text-ink hover:border-accent">
+                    <ImagePlus className="h-4 w-4 text-accent" />
+                    <span>{uploadingPhoto ? "Uploading..." : "Upload Logo"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          handlePhotoUpload(f, (url) =>
+                            setCafe({ ...cafe, logoUrl: url })
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                  {cafe.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setCafe({ ...cafe, logoUrl: null })}
+                      className="text-xs text-muted hover:text-nonveg"
+                    >
+                      Use Monogram
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Skin Picker */}
+            <div className="space-y-4 rounded-2xl border border-border bg-surface p-5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-accent" />
+                <h2 className="font-serif text-xl font-semibold text-ink">
+                  Atmosphere Skin
+                </h2>
+              </div>
+
+              <div className="space-y-2.5">
+                {Object.values(CAFE_SKINS).map((skin) => {
+                  const selected = cafe.skin === skin.id;
+                  return (
+                    <button
+                      key={skin.id}
+                      type="button"
+                      onClick={() =>
+                        setCafe({
+                          ...cafe,
+                          skin: skin.id as CafeSkin,
+                          accentOverride: null,
+                        })
+                      }
+                      className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                        selected
+                          ? "border-accent bg-accent/15"
+                          : "border-border bg-surface-elevated/60 hover:border-accent/40"
+                      }`}
+                    >
+                      <div
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15"
+                        style={{ background: skin.previewBg }}
+                      >
+                        <span
+                          className="h-4 w-4 rounded-full"
+                          style={{ background: skin.previewAccent }}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-ink">
+                          {skin.label}
+                        </p>
+                        <p className="truncate text-[11px] text-muted">
+                          {skin.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="submit"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-accent-ink shadow-glow"
+              >
+                <Save className="h-4 w-4" />
+                <span>Save Branding</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* TAB 3: QR GENERATOR */}
+        {tab === "qr" && <QrGeneratorPanel cafe={cafe} />}
+      </main>
+
+      {/* Edit / Add Item Modal */}
+      {editingItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="item-editor-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <form
+            onSubmit={handleSaveItemForm}
+            className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border bg-surface p-5 shadow-2xl sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2
+                id="item-editor-title"
+                className="font-serif text-2xl font-semibold text-ink"
+              >
+                {isNewItem ? "Add Menu Item" : "Edit Menu Item"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink"
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {/* Photo Upload */}
+              <div className="flex items-center gap-4">
+                <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-border">
+                  <ShimmerImage
+                    src={editingItem.imageUrl}
+                    alt={editingItem.imageAlt}
+                    sizes="96px"
+                  />
+                </div>
+                <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 text-xs font-semibold text-ink hover:border-accent">
+                  <ImagePlus className="h-4 w-4 text-accent" />
+                  <span>
+                    {uploadingPhoto ? "Uploading..." : "Upload Dish Photo"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        handlePhotoUpload(f, (url) =>
+                          setEditingItem({ ...editingItem, imageUrl: url })
+                        );
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Item Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingItem.name}
+                  onChange={(e) =>
+                    setEditingItem({ ...editingItem, name: e.target.value })
+                  }
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                    Category
+                  </label>
+                  <select
+                    value={editingItem.categoryId}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        categoryId: e.target.value,
+                      })
+                    }
+                    className="mt-1 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                    Price ({cafe.currencySymbol}) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={editingItem.price}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        price: Number(e.target.value) || 0,
+                      })
+                    }
+                    className="mt-1 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Description *
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={editingItem.description}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      description: e.target.value,
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-border bg-surface-elevated px-3.5 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                    Prep (min)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={editingItem.prepTimeMins}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        prepTimeMins: Number(e.target.value) || 5,
+                      })
+                    }
+                    className="mt-1 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                    Diet
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingItem({
+                        ...editingItem,
+                        isVeg: !editingItem.isVeg,
+                      })
+                    }
+                    className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-elevated text-xs font-semibold text-ink"
+                  >
+                    <DietaryMark isVeg={editingItem.isVeg} />
+                    <span>{editingItem.isVeg ? "Veg" : "Non-Veg"}</span>
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                    Highlight
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingItem({
+                        ...editingItem,
+                        isChefsPick: !editingItem.isChefsPick,
+                      })
+                    }
+                    className={`mt-1 flex h-11 w-full items-center justify-center rounded-xl border text-xs font-semibold ${
+                      editingItem.isChefsPick
+                        ? "border-accent bg-accent/15 text-accent"
+                        : "border-border bg-surface-elevated text-muted"
+                    }`}
+                  >
+                    Chef&apos;s Pick
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Badges
+                </span>
+                <div className="mt-1.5 flex gap-2">
+                  {(["Bestseller", "Spicy", "New"] as BadgeType[]).map((b) => {
+                    const active = editingItem.badges.includes(b);
+                    return (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => toggleBadge(b)}
+                        className={`h-9 rounded-full border px-3.5 text-xs font-semibold ${
+                          active
+                            ? "border-accent bg-accent text-accent-ink"
+                            : "border-border bg-surface-elevated text-muted"
+                        }`}
+                      >
+                        {b}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-accent-ink shadow-glow"
+            >
+              <Save className="h-4 w-4" />
+              <span>{isNewItem ? "Publish Item" : "Save Changes"}</span>
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

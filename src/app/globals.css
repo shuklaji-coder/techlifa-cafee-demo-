@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --skin-bg: 18 13 10;
+  --skin-surface: 28 21 16;
+  --skin-surface-elevated: 39 29 22;
+  --skin-border: 64 49 38;
+  --skin-ink: 245 237 226;
+  --skin-muted: 180 164 148;
+  --skin-accent: 212 168 87;
+  --skin-accent-ink: 22 15 10;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: rgb(var(--skin-bg));
+  color: rgb(var(--skin-ink));
+  font-family: var(--font-sans), system-ui, sans-serif;
+  overflow-x: hidden;
+  text-rendering: optimizeLegibility;
+}
+
+/* Hide scrollbars cleanly for horizontal rails */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Accessible focus outlines */
+:focus-visible {
+  outline: 2px solid rgb(var(--skin-accent));
+  outline-offset: 2px;
+}
+
+/* Tactile ripple effect */
+@keyframes ripple-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.8);
+    opacity: 0;
+  }
+}
+
+.ripple-circle {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: currentColor;
+  animation: ripple-expand 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Continuous Left-to-Right Marquee for Chef's Picks */
+@keyframes marquee-ltr {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+.animate-marquee-ltr {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: marquee-ltr 26s linear infinite;
+}
+
+.marquee-paused:hover .animate-marquee-ltr,
+.marquee-paused:focus-within .animate-marquee-ltr,
+.marquee-paused:active .animate-marquee-ltr {
+  animation-play-state: paused;
+}
+
+/* Reduced motion overrides */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Print-ready Table QR Cards */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 18px !important;
+  }
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #d4c4b0 !important;
+    box-shadow: none !important;
+  }
+}

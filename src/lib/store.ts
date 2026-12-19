@@ -1,0 +1,781 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from "firebase/firestore";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import {
+  SEED_CAFE,
+  SEED_CATEGORIES,
+  SEED_DEMO_ORDERS,
+  SEED_MENU_ITEMS,
+} from "@/data/seed";
+import { getFirebaseDb, getFirebaseStorage } from "@/lib/firebase/client";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
+import {
+  CafeConfig,
+  CafeOrder,
+  MenuCategory,
+  MenuItem,
+  OrderStatus,
+  TableRequest,
+  TableRequestType,
+} from "@/types/cafe";
+
+const STORAGE_KEYS = {
+  cafe: (slug: string) => `techlifa_cafe_${slug}`,
+  categories: (cafeId: string) => `techlifa_categories_${cafeId}`,
+  items: (cafeId: string) => `techlifa_items_${cafeId}`,
+  orders: (cafeId: string) => `techlifa_orders_${cafeId}`,
+  requests: (cafeId: string) => `techlifa_requests_${cafeId}`,
+};
+
+const CHANNEL_NAME = "techlifa_cafe_realtime_v1";
+
+type RealtimeEvent =
+  | { type: "orders_changed"; cafeId: string }
+  | { type: "requests_changed"; cafeId: string }
+  | { type: "menu_changed"; cafeId: string }
+  | { type: "cafe_changed"; slug: string };
+
+function broadcast(event: RealtimeEvent) {
+  if (typeof window === "undefined") return;
+  try {
+    const ch = new BroadcastChannel(CHANNEL_NAME);
+    ch.postMessage(event);
+    ch.close();
+  } catch {
+    // BroadcastChannel unavailable; storage event still syncs tabs.
+  }
+  window.dispatchEvent(new CustomEvent(CHANNEL_NAME, { detail: event }));
+}
+
+function readLocal<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal<T>(key: string, value: T) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function mapCafeDoc(id: string, row: Record<string, unknown>): CafeConfig {
+  return {
+    id,
+    slug: String(row.slug ?? SEED_CAFE.slug),
+    name: String(row.name ?? SEED_CAFE.name),
+    tagline: String(row.tagline ?? ""),
+    logoUrl: row.logoUrl ? String(row.logoUrl) : null,
+    heroImageUrl: String(row.heroImageUrl ?? SEED_CAFE.heroImageUrl),
+    skin: (row.skin as CafeConfig["skin"]) || "espresso",
+    accentOverride: row.accentOverride ? String(row.accentOverride) : null,
+    whatsappNumber: String(row.whatsappNumber ?? SEED_CAFE.whatsappNumber),
+    currency: String(row.currency ?? "INR"),
+    currencySymbol: String(row.currencySymbol ?? "₹"),
+    gstPercent: Number(row.gstPercent ?? 5),
+    upiId: String(row.upiId ?? ""),
+    address: String(row.address ?? ""),
+    coupons: Array.isArray(row.coupons)
+      ? (row.coupons as CafeConfig["coupons"])
+      : SEED_CAFE.coupons,
+  };
+}
+
+function mapCategoryDoc(id: string, row: Record<string, unknown>): MenuCategory {
+  return {
+    id,
+    cafeId: String(row.cafeId ?? ""),
+    name: String(row.name ?? ""),
+    slug: String(row.slug ?? id),
+    sortOrder: Number(row.sortOrder ?? 0),
+  };
+}
+
+function mapMenuItemDoc(id: string, row: Record<string, unknown>): MenuItem {
+  return {
+    id,
+    cafeId: String(row.cafeId ?? ""),
+    categoryId: String(row.categoryId ?? ""),
+    name: String(row.name ?? ""),
+    description: String(row.description ?? ""),
+    price: Number(row.price ?? 0),
+    imageUrl: String(row.imageUrl ?? "/images/menu/pour-over.jpg"),
+    imageAlt: String(row.imageAlt ?? row.name ?? "Menu item"),
+    isVeg: Boolean(row.isVeg),
+    rating: Number(row.rating ?? 4.8),
+    prepTimeMins: Number(row.prepTimeMins ?? 8),
+    badges: Array.isArray(row.badges)
+      ? (row.badges as MenuItem["badges"])
+      : [],
+    isChefsPick: Boolean(row.isChefsPick),
+    inStock: row.inStock !== false,
+    sizes: Array.isArray(row.sizes) ? (row.sizes as MenuItem["sizes"]) : [],
+    addons: Array.isArray(row.addons) ? (row.addons as MenuItem["addons"]) : [],
+    sortOrder: Number(row.sortOrder ?? 0),
+  };
+}
+
+function mapOrderDoc(id: string, row: Record<string, unknown>): CafeOrder {
+  return {
+    id,
+    orderNumber: String(row.orderNumber ?? ""),
+    cafeId: String(row.cafeId ?? ""),
+    tableNumber: String(row.tableNumber ?? "Dine-In"),
+    customerName: String(row.customerName ?? "Guest"),
+    customerNote: row.customerNote ? String(row.customerNote) : undefined,
+    items: Array.isArray(row.items)
+      ? (row.items as CafeOrder["items"])
+      : [],
+    subtotal: Number(row.subtotal ?? 0),
+    discount: Number(row.discount ?? 0),
+    couponCode: row.couponCode ? String(row.couponCode) : null,
+    gstAmount: Number(row.gstAmount ?? 0),
+    total: Number(row.total ?? 0),
+    paymentMethod:
+      (row.paymentMethod as CafeOrder["paymentMethod"]) || "upi",
+    status: (row.status as OrderStatus) || "received",
+    createdAt: String(row.createdAt ?? new Date().toISOString()),
+    updatedAt: String(row.updatedAt ?? new Date().toISOString()),
+  };
+}
+
+function mapRequestDoc(id: string, row: Record<string, unknown>): TableRequest {
+  return {
+    id,
+    cafeId: String(row.cafeId ?? ""),
+    tableNumber: String(row.tableNumber ?? "Dine-In"),
+    orderId: row.orderId ? String(row.orderId) : null,
+    requestType: row.requestType as TableRequestType,
+    resolved: Boolean(row.resolved),
+    createdAt: String(row.createdAt ?? new Date().toISOString()),
+  };
+}
+
+// ---------- Data Operations ----------
+
+export async function seedCafeToFirestore(
+  cafe: CafeConfig = SEED_CAFE,
+  categories: MenuCategory[] = SEED_CATEGORIES,
+  items: MenuItem[] = SEED_MENU_ITEMS
+): Promise<boolean> {
+  if (!isFirebaseConfigured()) return false;
+  const db = getFirebaseDb();
+  if (!db) return false;
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, "cafes", cafe.id), cafe, { merge: true });
+  categories.forEach((c) => {
+    batch.set(doc(db, "categories", c.id), c, { merge: true });
+  });
+  items.forEach((m) => {
+    batch.set(doc(db, "menu_items", m.id), m, { merge: true });
+  });
+  await batch.commit();
+
+  broadcast({ type: "cafe_changed", slug: cafe.slug });
+  broadcast({ type: "menu_changed", cafeId: cafe.id });
+  return true;
+}
+
+export async function fetchCafeBundle(slug: string): Promise<{
+  cafe: CafeConfig;
+  categories: MenuCategory[];
+  items: MenuItem[];
+  fromCache?: boolean;
+}> {
+  const normalizedSlug = slug || SEED_CAFE.slug;
+  const fallbackCafe =
+    normalizedSlug === SEED_CAFE.slug
+      ? SEED_CAFE
+      : { ...SEED_CAFE, slug: normalizedSlug };
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const cafeSnap = await getDocs(
+          query(
+            collection(db, "cafes"),
+            where("slug", "==", normalizedSlug),
+            limit(1)
+          )
+        );
+
+        if (!cafeSnap.empty) {
+          const cafeDoc = cafeSnap.docs[0];
+          const cafe = mapCafeDoc(cafeDoc.id, cafeDoc.data());
+
+          const [catSnap, itemSnap] = await Promise.all([
+            getDocs(
+              query(
+                collection(db, "categories"),
+                where("cafeId", "==", cafe.id)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, "menu_items"),
+                where("cafeId", "==", cafe.id)
+              )
+            ),
+          ]);
+
+          const categories = catSnap.docs
+            .map((d) => mapCategoryDoc(d.id, d.data()))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+
+          const items = itemSnap.docs
+            .map((d) => mapMenuItemDoc(d.id, d.data()))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+
+          if (categories.length > 0 || items.length > 0) {
+            writeLocal(STORAGE_KEYS.cafe(normalizedSlug), cafe);
+            writeLocal(STORAGE_KEYS.categories(cafe.id), categories);
+            writeLocal(STORAGE_KEYS.items(cafe.id), items);
+            return { cafe, categories, items };
+          }
+        }
+      } catch {
+        // Offline or Firestore rules restricted -> fallback to local cache
+      }
+    }
+  }
+
+  const cafe = readLocal<CafeConfig>(
+    STORAGE_KEYS.cafe(normalizedSlug),
+    fallbackCafe
+  );
+  const categories = readLocal<MenuCategory[]>(
+    STORAGE_KEYS.categories(cafe.id),
+    SEED_CATEGORIES
+  ).sort((a, b) => a.sortOrder - b.sortOrder);
+  const items = readLocal<MenuItem[]>(
+    STORAGE_KEYS.items(cafe.id),
+    SEED_MENU_ITEMS
+  ).sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return { cafe, categories, items, fromCache: true };
+}
+
+export async function saveCafeBranding(
+  cafe: CafeConfig
+): Promise<CafeConfig> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await setDoc(doc(db, "cafes", cafe.id), cafe, { merge: true });
+      } catch {
+        // Fallback to local if unauthenticated in demo mode
+      }
+    }
+  }
+
+  writeLocal(STORAGE_KEYS.cafe(cafe.slug), cafe);
+  broadcast({ type: "cafe_changed", slug: cafe.slug });
+  return cafe;
+}
+
+export async function saveMenuItem(
+  item: MenuItem,
+  isNew = false
+): Promise<MenuItem> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await setDoc(doc(db, "menu_items", item.id), item, { merge: true });
+      } catch {
+        // Fallback to local if unauthenticated in demo mode
+      }
+    }
+  }
+
+  const current = readLocal<MenuItem[]>(
+    STORAGE_KEYS.items(item.cafeId),
+    SEED_MENU_ITEMS
+  );
+  const exists = current.some((m) => m.id === item.id);
+  const updated =
+    isNew && !exists
+      ? [...current, item]
+      : current.map((m) => (m.id === item.id ? item : m));
+  writeLocal(STORAGE_KEYS.items(item.cafeId), updated);
+  broadcast({ type: "menu_changed", cafeId: item.cafeId });
+  return item;
+}
+
+export async function deleteMenuItem(
+  cafeId: string,
+  itemId: string
+): Promise<void> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await deleteDoc(doc(db, "menu_items", itemId));
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  const current = readLocal<MenuItem[]>(
+    STORAGE_KEYS.items(cafeId),
+    SEED_MENU_ITEMS
+  );
+  writeLocal(
+    STORAGE_KEYS.items(cafeId),
+    current.filter((m) => m.id !== itemId)
+  );
+  broadcast({ type: "menu_changed", cafeId });
+}
+
+export async function reorderCategories(
+  cafeId: string,
+  categories: MenuCategory[]
+): Promise<MenuCategory[]> {
+  const reordered = categories.map((cat, idx) => ({
+    ...cat,
+    sortOrder: idx + 1,
+  }));
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const batch = writeBatch(db);
+        reordered.forEach((c) => {
+          batch.set(
+            doc(db, "categories", c.id),
+            { ...c, sortOrder: c.sortOrder },
+            { merge: true }
+          );
+        });
+        await batch.commit();
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  writeLocal(STORAGE_KEYS.categories(cafeId), reordered);
+  broadcast({ type: "menu_changed", cafeId });
+  return reordered;
+}
+
+export async function uploadCafeImage(
+  file: File,
+  cafeId: string
+): Promise<string> {
+  if (isFirebaseConfigured()) {
+    const storage = getFirebaseStorage();
+    if (storage) {
+      try {
+        const ext = file.name.split(".").pop() || "jpg";
+        const fileRef = ref(
+          storage,
+          `cafe-media/${cafeId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`
+        );
+        await uploadBytes(fileRef, file);
+        return await getDownloadURL(fileRef);
+      } catch {
+        // Fallback to local compressed data URL if storage rules block unauthenticated demo
+      }
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read image file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+// ---------- Orders & Live Tracker ----------
+
+export async function fetchOrders(cafeId: string): Promise<CafeOrder[]> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, "orders"), where("cafeId", "==", cafeId))
+        );
+        if (!snap.empty) {
+          const mapped = snap.docs
+            .map((d) => mapOrderDoc(d.id, d.data()))
+            .sort(
+              (a, b) =>
+                new Date(b.createdAt).getTime() -
+                new Date(a.createdAt).getTime()
+            )
+            .slice(0, 50);
+          writeLocal(STORAGE_KEYS.orders(cafeId), mapped);
+          return mapped;
+        }
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  return readLocal<CafeOrder[]>(
+    STORAGE_KEYS.orders(cafeId),
+    SEED_DEMO_ORDERS
+  ).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+export async function fetchOrderById(
+  cafeId: string,
+  orderId: string
+): Promise<CafeOrder | null> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const snap = await getDoc(doc(db, "orders", orderId));
+        if (snap.exists()) {
+          return mapOrderDoc(snap.id, snap.data());
+        }
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+  const orders = readLocal<CafeOrder[]>(
+    STORAGE_KEYS.orders(cafeId),
+    SEED_DEMO_ORDERS
+  );
+  return orders.find((o) => o.id === orderId) ?? null;
+}
+
+export async function placeOrder(order: CafeOrder): Promise<CafeOrder> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await setDoc(doc(db, "orders", order.id), {
+          ...order,
+          customerNote: order.customerNote ?? null,
+          couponCode: order.couponCode ?? null,
+        });
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  const existing = readLocal<CafeOrder[]>(
+    STORAGE_KEYS.orders(order.cafeId),
+    SEED_DEMO_ORDERS
+  );
+  writeLocal(STORAGE_KEYS.orders(order.cafeId), [order, ...existing]);
+  broadcast({ type: "orders_changed", cafeId: order.cafeId });
+  return order;
+}
+
+export async function updateOrderStatus(
+  cafeId: string,
+  orderId: string,
+  status: OrderStatus
+): Promise<CafeOrder | null> {
+  const now = new Date().toISOString();
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await updateDoc(doc(db, "orders", orderId), {
+          status,
+          updatedAt: now,
+        });
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  const existing = readLocal<CafeOrder[]>(
+    STORAGE_KEYS.orders(cafeId),
+    SEED_DEMO_ORDERS
+  );
+  let updatedOrder: CafeOrder | null = null;
+  const next = existing.map((o) => {
+    if (o.id === orderId) {
+      updatedOrder = { ...o, status, updatedAt: now };
+      return updatedOrder;
+    }
+    return o;
+  });
+  writeLocal(STORAGE_KEYS.orders(cafeId), next);
+  broadcast({ type: "orders_changed", cafeId });
+  return updatedOrder;
+}
+
+// ---------- Table Requests (Call Waiter / Request Bill) ----------
+
+export async function fetchTableRequests(
+  cafeId: string
+): Promise<TableRequest[]> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, "table_requests"),
+            where("cafeId", "==", cafeId)
+          )
+        );
+        if (!snap.empty) {
+          return snap.docs
+            .map((d) => mapRequestDoc(d.id, d.data()))
+            .filter((r) => !r.resolved)
+            .sort(
+              (a, b) =>
+                new Date(b.createdAt).getTime() -
+                new Date(a.createdAt).getTime()
+            );
+        }
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  return readLocal<TableRequest[]>(STORAGE_KEYS.requests(cafeId), []).filter(
+    (r) => !r.resolved
+  );
+}
+
+export async function sendTableRequest(
+  cafeId: string,
+  tableNumber: string,
+  requestType: TableRequestType,
+  orderId?: string | null
+): Promise<TableRequest> {
+  const req: TableRequest = {
+    id:
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `req-${Date.now()}`,
+    cafeId,
+    tableNumber,
+    orderId: orderId ?? null,
+    requestType,
+    resolved: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await setDoc(doc(db, "table_requests", req.id), req);
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  const existing = readLocal<TableRequest[]>(STORAGE_KEYS.requests(cafeId), []);
+  writeLocal(STORAGE_KEYS.requests(cafeId), [req, ...existing]);
+  broadcast({ type: "requests_changed", cafeId });
+  return req;
+}
+
+export async function resolveTableRequest(
+  cafeId: string,
+  requestId: string
+): Promise<void> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await updateDoc(doc(db, "table_requests", requestId), {
+          resolved: true,
+        });
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  const existing = readLocal<TableRequest[]>(STORAGE_KEYS.requests(cafeId), []);
+  writeLocal(
+    STORAGE_KEYS.requests(cafeId),
+    existing.map((r) => (r.id === requestId ? { ...r, resolved: true } : r))
+  );
+  broadcast({ type: "requests_changed", cafeId });
+}
+
+// ---------- Realtime Subscription Hook Helper ----------
+
+export function subscribeToCafeRealtime(
+  cafeId: string,
+  callbacks: {
+    onOrdersChange?: () => void;
+    onRequestsChange?: () => void;
+    onMenuChange?: () => void;
+    onCafeChange?: () => void;
+  }
+): () => void {
+  const cleanups: Array<() => void> = [];
+
+  if (isFirebaseConfigured() && typeof window !== "undefined") {
+    const db = getFirebaseDb();
+    if (db) {
+      if (callbacks.onOrdersChange) {
+        let first = true;
+        const unsub = onSnapshot(
+          query(collection(db, "orders"), where("cafeId", "==", cafeId)),
+          () => {
+            if (first) {
+              first = false;
+              return;
+            }
+            callbacks.onOrdersChange?.();
+          },
+          () => {}
+        );
+        cleanups.push(unsub);
+      }
+
+      if (callbacks.onRequestsChange) {
+        let first = true;
+        const unsub = onSnapshot(
+          query(
+            collection(db, "table_requests"),
+            where("cafeId", "==", cafeId)
+          ),
+          () => {
+            if (first) {
+              first = false;
+              return;
+            }
+            callbacks.onRequestsChange?.();
+          },
+          () => {}
+        );
+        cleanups.push(unsub);
+      }
+
+      if (callbacks.onMenuChange) {
+        let firstItems = true;
+        const unsubItems = onSnapshot(
+          query(collection(db, "menu_items"), where("cafeId", "==", cafeId)),
+          () => {
+            if (firstItems) {
+              firstItems = false;
+              return;
+            }
+            callbacks.onMenuChange?.();
+          },
+          () => {}
+        );
+        let firstCats = true;
+        const unsubCats = onSnapshot(
+          query(collection(db, "categories"), where("cafeId", "==", cafeId)),
+          () => {
+            if (firstCats) {
+              firstCats = false;
+              return;
+            }
+            callbacks.onMenuChange?.();
+          },
+          () => {}
+        );
+        cleanups.push(unsubItems, unsubCats);
+      }
+
+      if (callbacks.onCafeChange) {
+        let firstCafe = true;
+        const unsubCafe = onSnapshot(
+          doc(db, "cafes", cafeId),
+          () => {
+            if (firstCafe) {
+              firstCafe = false;
+              return;
+            }
+            callbacks.onCafeChange?.();
+          },
+          () => {}
+        );
+        cleanups.push(unsubCafe);
+      }
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    const handleEvent = (ev: RealtimeEvent) => {
+      if (ev.type === "orders_changed" && ev.cafeId === cafeId) {
+        callbacks.onOrdersChange?.();
+      } else if (ev.type === "requests_changed" && ev.cafeId === cafeId) {
+        callbacks.onRequestsChange?.();
+      } else if (ev.type === "menu_changed" && ev.cafeId === cafeId) {
+        callbacks.onMenuChange?.();
+      } else if (ev.type === "cafe_changed") {
+        callbacks.onCafeChange?.();
+      }
+    };
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel(CHANNEL_NAME);
+      bc.onmessage = (msg) => handleEvent(msg.data as RealtimeEvent);
+    } catch {
+      bc = null;
+    }
+
+    const onCustom = (e: Event) => {
+      const ce = e as CustomEvent<RealtimeEvent>;
+      if (ce.detail) handleEvent(ce.detail);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key) return;
+      if (e.key.includes("orders_")) callbacks.onOrdersChange?.();
+      if (e.key.includes("requests_")) callbacks.onRequestsChange?.();
+      if (e.key.includes("items_") || e.key.includes("categories_")) {
+        callbacks.onMenuChange?.();
+      }
+      if (e.key.includes("cafe_")) callbacks.onCafeChange?.();
+    };
+
+    window.addEventListener(CHANNEL_NAME, onCustom);
+    window.addEventListener("storage", onStorage);
+
+    cleanups.push(() => {
+      bc?.close();
+      window.removeEventListener(CHANNEL_NAME, onCustom);
+      window.removeEventListener("storage", onStorage);
+    });
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn());
+  };
+}
