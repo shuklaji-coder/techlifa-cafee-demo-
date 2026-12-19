@@ -59,6 +59,7 @@ import { WelcomeSplash } from "./WelcomeSplash";
 import { ItemSheet } from "./ItemSheet";
 import { CartSheet } from "./CartSheet";
 import { OrderTrackerSheet } from "./OrderTrackerSheet";
+import { TechlifaPromoBanner } from "./TechlifaPromoBanner";
 
 interface MenuExperienceProps {
   initialCafe: CafeConfig;
@@ -1213,6 +1214,11 @@ export function MenuExperience({
           </AnimatePresence>
         </div>
       </div>
+
+      {/* 15s Techlifa Technologies Inquiry Banner */}
+      <TechlifaPromoBanner
+        hasBottomDockItems={totalCartCount > 0 || Boolean(activeOrder && !trackerOpen)}
+      />
 
       {/* Item Customization Bottom Sheet */}
       <ItemSheet
