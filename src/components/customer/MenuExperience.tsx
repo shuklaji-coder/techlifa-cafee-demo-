@@ -15,6 +15,8 @@ import {
   useScroll,
   useTransform,
 } from "framer-motion";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   BellRing,
   ChefHat,
@@ -110,9 +112,52 @@ export function MenuExperience({
   const [waiterToast, setWaiterToast] = useState(false);
   const [skinMenuOpen, setSkinMenuOpen] = useState(false);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLElement | null>(null);
   const cartBarRef = useRef<HTMLDivElement | null>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  // Register GSAP ScrollTrigger once on client
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      gsap.registerPlugin(ScrollTrigger);
+    }
+  }, []);
+
+  // GSAP Hero Split-Character Wave (runs as the WelcomeSplash curtain lifts)
+  useEffect(() => {
+    if (prefersReduced || showWelcome || !rootRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".gsap-hero-char",
+        { yPercent: 115, opacity: 0, rotateX: -35 },
+        {
+          yPercent: 0,
+          opacity: 1,
+          rotateX: 0,
+          stagger: 0.032,
+          duration: 0.72,
+          ease: "power4.out",
+          clearProps: "transform",
+        }
+      );
+      gsap.fromTo(
+        ".gsap-hero-sub",
+        { y: 12, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          stagger: 0.08,
+          duration: 0.55,
+          delay: 0.16,
+          ease: "power3.out",
+          clearProps: "transform",
+        }
+      );
+    }, rootRef);
+
+    return () => ctx.revert();
+  }, [showWelcome, prefersReduced, cafe.name]);
 
   // Scroll-linked parallax, scale & top reading progress bar
   const { scrollY, scrollYProgress } = useScroll();
@@ -204,6 +249,36 @@ export function MenuExperience({
       );
     });
   }, [items, vegOnly, searchQuery]);
+
+  // GSAP ScrollTrigger.batch staggered reveal for menu dish cards
+  useEffect(() => {
+    if (prefersReduced || !rootRef.current) return;
+    const ctx = gsap.context(() => {
+      const cards = gsap.utils.toArray<HTMLElement>(".gsap-menu-card");
+      if (cards.length === 0) return;
+
+      gsap.set(cards, { opacity: 0, y: 26, scale: 0.97 });
+      ScrollTrigger.batch(cards, {
+        start: "top 90%",
+        once: true,
+        onEnter: (batch) => {
+          gsap.to(batch, {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            duration: 0.62,
+            stagger: 0.075,
+            ease: "power3.out",
+            overwrite: true,
+            clearProps: "transform",
+          });
+        },
+      });
+      ScrollTrigger.refresh();
+    }, rootRef);
+
+    return () => ctx.revert();
+  }, [filteredItems, prefersReduced]);
 
   const chefsPicks = useMemo(
     () =>
@@ -390,6 +465,7 @@ export function MenuExperience({
 
   return (
     <div
+      ref={rootRef}
       style={skinVars as React.CSSProperties}
       className="min-h-dvh bg-bg text-ink transition-colors duration-300"
     >
@@ -586,13 +662,28 @@ export function MenuExperience({
           >
             <CafeLogo name={cafe.name} logoUrl={cafe.logoUrl} size={60} />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-accent">
+              <p className="gsap-hero-sub text-[10px] font-semibold uppercase tracking-[0.24em] text-accent">
                 Techlifa Presents
               </p>
-              <h1 className="font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                {cafe.name}
+              <h1
+                aria-label={cafe.name}
+                className="font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl [perspective:600px]"
+              >
+                {cafe.name.split("").map((char, idx) => (
+                  <span
+                    key={`${char}-${idx}`}
+                    aria-hidden="true"
+                    className="inline-block overflow-hidden align-bottom"
+                  >
+                    <span className="gsap-hero-char inline-block">
+                      {char === " " ? "\u00A0" : char}
+                    </span>
+                  </span>
+                ))}
               </h1>
-              <p className="mt-1 text-sm text-white/80">{cafe.tagline}</p>
+              <p className="gsap-hero-sub mt-1 text-sm text-white/80">
+                {cafe.tagline}
+              </p>
             </div>
           </motion.div>
 
@@ -921,23 +1012,11 @@ export function MenuExperience({
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {catItems.map((item, idx) => {
+                    {catItems.map((item) => {
                       const qty = getItemQuantityInCart(item.id);
                       return (
                         <motion.article
                           key={item.id}
-                          initial={
-                            prefersReduced
-                              ? false
-                              : { opacity: 0, y: 22, scale: 0.97 }
-                          }
-                          whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                          viewport={{ once: true, amount: 0.12 }}
-                          transition={{
-                            duration: 0.44,
-                            delay: Math.min(idx * 0.06, 0.24),
-                            ease: [0.22, 1, 0.36, 1],
-                          }}
                           whileHover={
                             prefersReduced || !item.inStock
                               ? undefined
@@ -945,7 +1024,7 @@ export function MenuExperience({
                           }
                           whileTap={prefersReduced ? undefined : { scale: 0.985 }}
                           onClick={() => setSelectedItem(item)}
-                          className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface transition-colors ${
+                          className={`gsap-menu-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface transition-colors ${
                             item.inStock
                               ? "border-border hover:border-accent/60 hover:shadow-glow"
                               : "border-border/50 opacity-70"
