@@ -344,8 +344,32 @@ export const SEED_MENU_ITEMS: MenuItem[] = [
     ],
     sortOrder: 3,
   },
+  {
+    id: "item-hazelnut-cold-frappe",
+    cafeId: SEED_CAFE.id,
+    categoryId: "cat-coolers",
+    name: "Roasted Hazelnut Cold Frappe",
+    description:
+      "Double house espresso blended with Piedmont hazelnut praline, velvety milk, and toasted cocoa nibs.",
+    price: 335,
+    imageUrl: "/images/menu/hazelnut-cold-frappe.jpg",
+    imageAlt:
+      "Chilled roasted hazelnut cold coffee frappe topped with creamy foam",
+    isVeg: true,
+    rating: 4.8,
+    prepTimeMins: 5,
+    badges: ["New"],
+    isChefsPick: false,
+    inStock: true,
+    sizes: COFFEE_SIZES,
+    addons: [
+      { id: "extra-shot", name: "Extra Espresso Shot", price: 65 },
+      { id: "whipped-cream", name: "Hazelnut Cream Crown", price: 55 },
+    ],
+    sortOrder: 4,
+  },
 
-  // 4. Desserts (3 items)
+  // 4. Desserts (4 items)
   {
     id: "item-burnt-basque-cheesecake",
     cafeId: SEED_CAFE.id,
@@ -414,6 +438,29 @@ export const SEED_MENU_ITEMS: MenuItem[] = [
       { id: "chocolate-ganache", name: "Warm Hazelnut Praline", price: 80 },
     ],
     sortOrder: 3,
+  },
+  {
+    id: "item-pistachio-tres-leches",
+    cafeId: SEED_CAFE.id,
+    categoryId: "cat-desserts",
+    name: "Pistachio & Saffron Tres Leches",
+    description:
+      "Airy sponge steeped in Kashmiri saffron three-milk reduction, whipped mascarpone, crushed green pistachios, and rose.",
+    price: 395,
+    imageUrl: "/images/menu/pistachio-saffron-tres-leches.jpg",
+    imageAlt:
+      "Saffron pistachio tres leches milk cake topped with whipped mascarpone and rose petals",
+    isVeg: true,
+    rating: 4.9,
+    prepTimeMins: 5,
+    badges: ["New", "Bestseller"],
+    isChefsPick: true,
+    inStock: true,
+    sizes: [],
+    addons: [
+      { id: "extra-pistachio", name: "Extra Roasted Pistachio Crunch", price: 65 },
+    ],
+    sortOrder: 4,
   },
 ];
 

@@ -18,9 +18,11 @@ const PRECACHE_URLS = [
   "/images/menu/mango-passionfruit-fizz.jpg",
   "/images/menu/iced-matcha-latte.jpg",
   "/images/menu/salted-caramel-shake.jpg",
+  "/images/menu/hazelnut-cold-frappe.jpg",
   "/images/menu/burnt-basque-cheesecake.jpg",
   "/images/menu/tiramisu-espresso-jar.jpg",
   "/images/menu/hazelnut-brookie-skillet.jpg",
+  "/images/menu/pistachio-saffron-tres-leches.jpg",
 ];
 
 self.addEventListener("install", (event) => {
