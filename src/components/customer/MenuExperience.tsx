@@ -48,6 +48,7 @@ import { CAFE_SKINS, getSkinStyleVars } from "@/lib/skins";
 import { formatMoney } from "@/lib/format";
 import {
   fetchCafeBundle,
+  fetchOrderById,
   sendTableRequest,
   subscribeToCafeRealtime,
 } from "@/lib/store";
@@ -196,6 +197,15 @@ export function MenuExperience({
     const unsub = subscribeToCafeRealtime(initialCafe.id, {
       onMenuChange: refreshBundle,
       onCafeChange: refreshBundle,
+      onOrdersChange: async () => {
+        setActiveOrder((prev) => {
+          if (!prev) return prev;
+          fetchOrderById(initialCafe.id, prev.id).then((fresh) => {
+            if (fresh) setActiveOrder(fresh);
+          });
+          return prev;
+        });
+      },
     });
     return unsub;
   }, [initialCafe.id, initialCafe.slug, tableNumber, refreshBundle]);
@@ -1265,12 +1275,14 @@ export function MenuExperience({
                       </span>
                     </p>
                     <p className="text-[11px] text-muted">
-                      Tap to view live tracker, call waiter or WhatsApp receipt
+                      {activeOrder.status === "served"
+                        ? "Order completed! Tap to rate your experience & view bill"
+                        : "Tap to view live tracker, call waiter or WhatsApp receipt"}
                     </p>
                   </div>
                 </div>
                 <span className="rounded-lg bg-accent/15 px-2.5 py-1 text-[11px] font-semibold text-accent">
-                  Track
+                  {activeOrder.status === "served" ? "Review" : "Track"}
                 </span>
               </motion.button>
             )}

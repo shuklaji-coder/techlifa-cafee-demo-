@@ -128,3 +128,16 @@ export interface TableRequest {
   resolved: boolean;
   createdAt: string;
 }
+
+export interface OrderReview {
+  id: string;
+  cafeId: string;
+  orderId: string;
+  orderNumber: string;
+  tableNumber: string;
+  customerName: string;
+  rating: number;
+  tags: string[];
+  comment: string;
+  createdAt: string;
+}

@@ -13,9 +13,10 @@ import {
   MessageCircle,
   Receipt,
   Sparkles,
+  Star,
   X,
 } from "lucide-react";
-import { CafeConfig, CafeOrder, OrderStatus } from "@/types/cafe";
+import { CafeConfig, CafeOrder, OrderReview, OrderStatus } from "@/types/cafe";
 import {
   buildUpiDeepLink,
   buildWhatsAppOrderUrl,
@@ -24,7 +25,9 @@ import {
 import { generateOrderBillPdf } from "@/lib/bill-pdf";
 import {
   fetchOrderById,
+  fetchOrderReview,
   sendTableRequest,
+  submitOrderReview,
   subscribeToCafeRealtime,
 } from "@/lib/store";
 import { RippleButton } from "@/components/ui/MotionPrimitives";
@@ -69,6 +72,22 @@ const STAGES: Array<{
   },
 ];
 
+const REVIEW_TAGS = [
+  "Amazing Coffee",
+  "Fresh & Hot",
+  "Quick Service",
+  "Warm Vibe",
+  "Great Plating",
+];
+
+const RATING_LABELS: Record<number, string> = {
+  1: "Needs Work",
+  2: "Okay",
+  3: "Good",
+  4: "Loved It",
+  5: "Outstanding!",
+};
+
 export function OrderTrackerSheet({
   open,
   cafe,
@@ -83,6 +102,13 @@ export function OrderTrackerSheet({
   const [showReceipt, setShowReceipt] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfDownloaded, setPdfDownloaded] = useState(false);
+
+  // Post-order review state (shown when order.status === "served")
+  const [existingReview, setExistingReview] = useState<OrderReview | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTags, setReviewTags] = useState<string[]>([]);
+  const [reviewComment, setReviewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Fire confetti once per newly placed order
   useEffect(() => {
@@ -102,10 +128,14 @@ export function OrderTrackerSheet({
     }
   }, [open, order, prefersReduced]);
 
-  // Realtime subscription for order status changes
+  // Realtime subscription for order status changes & existing review check
   const orderId = order?.id;
   useEffect(() => {
     if (!orderId) return;
+    fetchOrderReview(cafe.id, orderId).then((rev) => {
+      setExistingReview(rev);
+    });
+
     const syncOrder = async () => {
       const fresh = await fetchOrderById(cafe.id, orderId);
       if (fresh) onOrderUpdate(fresh);
@@ -146,6 +176,39 @@ export function OrderTrackerSheet({
       setTimeout(() => setPdfDownloaded(false), 3500);
     } finally {
       setDownloadingPdf(false);
+    }
+  };
+
+  const toggleReviewTag = (tag: string) => {
+    setReviewTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingReview) return;
+    setSubmittingReview(true);
+    try {
+      const review: OrderReview = {
+        id:
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `rev-${Date.now()}`,
+        cafeId: cafe.id,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        tableNumber: order.tableNumber,
+        customerName: order.customerName,
+        rating: reviewRating,
+        tags: reviewTags,
+        comment: reviewComment.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      const saved = await submitOrderReview(review);
+      setExistingReview(saved);
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -294,6 +357,145 @@ export function OrderTrackerSheet({
                   })}
                 </ol>
               </div>
+
+              {/* Post-Order Review Card (appears automatically when order is Served / Completed) */}
+              <AnimatePresence>
+                {order.status === "served" && (
+                  <motion.section
+                    aria-label="Rate your dining experience"
+                    initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 26 }}
+                    className="rounded-2xl border border-accent/45 bg-gradient-to-br from-accent/12 via-surface-elevated/90 to-surface p-4 shadow-glow"
+                  >
+                    {existingReview ? (
+                      <div className="text-center py-2">
+                        <div className="mx-auto mb-2 flex justify-center gap-1">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`h-5 w-5 ${
+                                n <= existingReview.rating
+                                  ? "fill-accent text-accent"
+                                  : "text-muted/40"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <p className="font-serif text-lg font-semibold text-ink">
+                          Thank you for your review, {order.customerName}!
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          Your feedback has been shared with {cafe.name}.
+                        </p>
+                        {existingReview.tags.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
+                            {existingReview.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-medium text-accent"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {existingReview.comment && (
+                          <p className="mt-2 text-xs italic text-ink/85">
+                            &ldquo;{existingReview.comment}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <form onSubmit={handleSubmitReview} className="space-y-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
+                              Order Completed
+                            </p>
+                            <h3 className="font-serif text-lg font-semibold text-ink">
+                              How was your order?
+                            </h3>
+                          </div>
+                          <span className="rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-semibold text-accent">
+                            {RATING_LABELS[reviewRating]}
+                          </span>
+                        </div>
+
+                        {/* Interactive 5-Star Selector */}
+                        <div
+                          role="radiogroup"
+                          aria-label="Star rating"
+                          className="flex items-center justify-center gap-2 py-1"
+                        >
+                          {[1, 2, 3, 4, 5].map((star) => {
+                            const active = star <= reviewRating;
+                            return (
+                              <button
+                                key={star}
+                                type="button"
+                                role="radio"
+                                aria-checked={reviewRating === star}
+                                aria-label={`Rate ${star} out of 5 stars`}
+                                onClick={() => setReviewRating(star)}
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/60 bg-surface/80 transition hover:border-accent/60 active:scale-95"
+                              >
+                                <Star
+                                  className={`h-6 w-6 transition-transform ${
+                                    active
+                                      ? "scale-110 fill-accent text-accent"
+                                      : "text-muted/50"
+                                  }`}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Quick Highlight Chips */}
+                        <div className="flex flex-wrap justify-center gap-1.5">
+                          {REVIEW_TAGS.map((tag) => {
+                            const selected = reviewTags.includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() => toggleReviewTag(tag)}
+                                className={`min-h-[34px] rounded-full border px-3 text-[11px] font-medium transition ${
+                                  selected
+                                    ? "border-accent bg-accent text-accent-ink"
+                                    : "border-border bg-surface text-muted hover:border-accent/40 hover:text-ink"
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          maxLength={240}
+                          value={reviewComment}
+                          onChange={(e) => setReviewComment(e.target.value)}
+                          placeholder="Leave a quick note for the barista & kitchen (optional)..."
+                          aria-label="Review comment"
+                          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        />
+
+                        <RippleButton
+                          type="submit"
+                          disabled={submittingReview}
+                          className="flex h-11 w-full items-center justify-center rounded-xl bg-accent text-xs font-bold uppercase tracking-wider text-accent-ink shadow-glow transition hover:opacity-95 disabled:opacity-60"
+                        >
+                          {submittingReview ? "Submitting..." : "Submit Review"}
+                        </RippleButton>
+                      </form>
+                    )}
+                  </motion.section>
+                )}
+              </AnimatePresence>
 
               {/* Service Actions: Call Waiter + Request Bill */}
               <div className="grid grid-cols-2 gap-2.5">

@@ -30,5 +30,11 @@ service cloud.firestore {
       allow read, create: if true;
       allow update: if request.auth != null;
     }
+
+    // Post-order guest reviews
+    match /reviews/{reviewId} {
+      allow read, create: if true;
+      allow update, delete: if request.auth != null;
+    }
   }
 }

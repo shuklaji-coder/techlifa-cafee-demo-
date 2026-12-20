@@ -15,6 +15,7 @@ import {
   QrCode,
   Save,
   Sparkles,
+  Star,
   Trash2,
   Utensils,
 } from "lucide-react";
@@ -24,16 +25,19 @@ import {
   CafeSkin,
   MenuCategory,
   MenuItem,
+  OrderReview,
 } from "@/types/cafe";
 import { CAFE_SKINS, getSkinStyleVars } from "@/lib/skins";
 import { formatMoney } from "@/lib/format";
 import {
   deleteMenuItem,
   fetchCafeBundle,
+  fetchCafeReviews,
   reorderCategories,
   saveCafeBranding,
   saveMenuItem,
   seedCafeToFirestore,
+  subscribeToCafeRealtime,
   uploadCafeImage,
 } from "@/lib/store";
 import {
@@ -47,7 +51,7 @@ import {
 } from "@/components/ui/MotionPrimitives";
 import { QrGeneratorPanel } from "./QrGeneratorPanel";
 
-type AdminTab = "menu" | "branding" | "qr";
+type AdminTab = "menu" | "branding" | "qr" | "reviews";
 
 const EMPTY_ITEM = (cafeId: string, categoryId: string): MenuItem => ({
   id:
@@ -77,6 +81,7 @@ export function AdminDashboard() {
   const [cafe, setCafe] = useState<CafeConfig | null>(null);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
+  const [reviews, setReviews] = useState<OrderReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -96,12 +101,24 @@ export function AdminDashboard() {
     setCafe(bundle.cafe);
     setCategories(bundle.categories);
     setItems(bundle.items);
+    const rev = await fetchCafeReviews(bundle.cafe.id);
+    setReviews(rev);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!cafe) return;
+    return subscribeToCafeRealtime(cafe.id, {
+      onReviewsChange: async () => {
+        const rev = await fetchCafeReviews(cafe.id);
+        setReviews(rev);
+      },
+    });
+  }, [cafe]);
 
   const handleToggleStock = async (item: MenuItem) => {
     const updated = { ...item, inStock: !item.inStock };
@@ -271,6 +288,11 @@ export function AdminDashboard() {
               { id: "menu", label: "Menu & Stock", icon: Utensils },
               { id: "branding", label: "Cafe Branding", icon: Palette },
               { id: "qr", label: "Table QR Cards", icon: QrCode },
+              {
+                id: "reviews",
+                label: `Guest Reviews (${reviews.length})`,
+                icon: Star,
+              },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -720,6 +742,115 @@ export function AdminDashboard() {
 
         {/* TAB 3: QR GENERATOR */}
         {tab === "qr" && <QrGeneratorPanel cafe={cafe} />}
+
+        {/* TAB 4: GUEST REVIEWS */}
+        {tab === "reviews" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-5">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-ink">
+                  Guest Reviews &amp; Ratings
+                </h2>
+                <p className="text-xs text-muted">
+                  Collected automatically from guests after their order is
+                  marked Served.
+                </p>
+              </div>
+              <div className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-2.5">
+                <Star className="h-5 w-5 fill-accent text-accent" />
+                <div>
+                  <p className="text-lg font-bold tabular-nums text-ink">
+                    {reviews.length > 0
+                      ? (
+                          reviews.reduce((sum, r) => sum + r.rating, 0) /
+                          reviews.length
+                        ).toFixed(1)
+                      : "5.0"}
+                    <span className="text-xs font-normal text-muted"> / 5</span>
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    {reviews.length}{" "}
+                    {reviews.length === 1 ? "review" : "reviews"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {reviews.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-border bg-surface/50 px-6 py-14 text-center">
+                <Star className="mx-auto h-9 w-9 text-muted" />
+                <h3 className="mt-3 font-serif text-xl font-semibold text-ink">
+                  No guest reviews yet
+                </h3>
+                <p className="mt-1 text-sm text-muted">
+                  Mark an order as <strong>Served</strong> on the Kitchen Board
+                  and submit a rating from the customer tracker to see it here.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {reviews.map((rev) => (
+                  <article
+                    key={rev.id}
+                    className="rounded-2xl border border-border bg-surface p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-ink">
+                          {rev.customerName}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          #{rev.orderNumber} ·{" "}
+                          {rev.tableNumber === "Dine-In"
+                            ? "Dine-In"
+                            : `Table ${rev.tableNumber}`}{" "}
+                          ·{" "}
+                          {new Date(rev.createdAt).toLocaleString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            className={`h-4 w-4 ${
+                              n <= rev.rating
+                                ? "fill-accent text-accent"
+                                : "text-muted/30"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {rev.tags.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {rev.tags.map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-medium text-accent"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {rev.comment && (
+                      <p className="mt-2.5 text-sm leading-relaxed text-ink/90">
+                        &ldquo;{rev.comment}&rdquo;
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
 
       {/* Edit / Add Item Modal */}

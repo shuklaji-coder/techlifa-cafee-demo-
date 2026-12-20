@@ -26,6 +26,7 @@ import {
   CafeOrder,
   MenuCategory,
   MenuItem,
+  OrderReview,
   OrderStatus,
   TableRequest,
   TableRequestType,
@@ -37,6 +38,7 @@ const STORAGE_KEYS = {
   items: (cafeId: string) => `techlifa_items_${cafeId}`,
   orders: (cafeId: string) => `techlifa_orders_${cafeId}`,
   requests: (cafeId: string) => `techlifa_requests_${cafeId}`,
+  reviews: (cafeId: string) => `techlifa_reviews_${cafeId}`,
 };
 
 const CHANNEL_NAME = "techlifa_cafe_realtime_v1";
@@ -45,7 +47,8 @@ type RealtimeEvent =
   | { type: "orders_changed"; cafeId: string }
   | { type: "requests_changed"; cafeId: string }
   | { type: "menu_changed"; cafeId: string }
-  | { type: "cafe_changed"; slug: string };
+  | { type: "cafe_changed"; slug: string }
+  | { type: "reviews_changed"; cafeId: string };
 
 function broadcast(event: RealtimeEvent) {
   if (typeof window === "undefined") return;
@@ -633,6 +636,85 @@ export async function resolveTableRequest(
   broadcast({ type: "requests_changed", cafeId });
 }
 
+// ---------- Post-Order Reviews ----------
+
+function mapReviewDoc(id: string, row: Record<string, unknown>): OrderReview {
+  return {
+    id,
+    cafeId: String(row.cafeId ?? ""),
+    orderId: String(row.orderId ?? ""),
+    orderNumber: String(row.orderNumber ?? ""),
+    tableNumber: String(row.tableNumber ?? "Dine-In"),
+    customerName: String(row.customerName ?? "Guest"),
+    rating: Number(row.rating ?? 5),
+    tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+    comment: String(row.comment ?? ""),
+    createdAt: String(row.createdAt ?? new Date().toISOString()),
+  };
+}
+
+export async function fetchCafeReviews(cafeId: string): Promise<OrderReview[]> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, "reviews"), where("cafeId", "==", cafeId))
+        );
+        if (!snap.empty) {
+          const mapped = snap.docs
+            .map((d) => mapReviewDoc(d.id, d.data()))
+            .sort(
+              (a, b) =>
+                new Date(b.createdAt).getTime() -
+                new Date(a.createdAt).getTime()
+            );
+          writeLocal(STORAGE_KEYS.reviews(cafeId), mapped);
+          return mapped;
+        }
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  return readLocal<OrderReview[]>(STORAGE_KEYS.reviews(cafeId), []).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+export async function fetchOrderReview(
+  cafeId: string,
+  orderId: string
+): Promise<OrderReview | null> {
+  const reviews = await fetchCafeReviews(cafeId);
+  return reviews.find((r) => r.orderId === orderId) ?? null;
+}
+
+export async function submitOrderReview(
+  review: OrderReview
+): Promise<OrderReview> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await setDoc(doc(db, "reviews", review.id), review, { merge: true });
+      } catch {
+        // Fallback to local
+      }
+    }
+  }
+
+  const existing = readLocal<OrderReview[]>(
+    STORAGE_KEYS.reviews(review.cafeId),
+    []
+  );
+  const filtered = existing.filter((r) => r.orderId !== review.orderId);
+  writeLocal(STORAGE_KEYS.reviews(review.cafeId), [review, ...filtered]);
+  broadcast({ type: "reviews_changed", cafeId: review.cafeId });
+  return review;
+}
+
 // ---------- Realtime Subscription Hook Helper ----------
 
 export function subscribeToCafeRealtime(
@@ -642,6 +724,7 @@ export function subscribeToCafeRealtime(
     onRequestsChange?: () => void;
     onMenuChange?: () => void;
     onCafeChange?: () => void;
+    onReviewsChange?: () => void;
   }
 ): () => void {
   const cleanups: Array<() => void> = [];
@@ -727,6 +810,22 @@ export function subscribeToCafeRealtime(
         );
         cleanups.push(unsubCafe);
       }
+
+      if (callbacks.onReviewsChange) {
+        let firstReviews = true;
+        const unsubReviews = onSnapshot(
+          query(collection(db, "reviews"), where("cafeId", "==", cafeId)),
+          () => {
+            if (firstReviews) {
+              firstReviews = false;
+              return;
+            }
+            callbacks.onReviewsChange?.();
+          },
+          () => {}
+        );
+        cleanups.push(unsubReviews);
+      }
     }
   }
 
@@ -740,6 +839,8 @@ export function subscribeToCafeRealtime(
         callbacks.onMenuChange?.();
       } else if (ev.type === "cafe_changed") {
         callbacks.onCafeChange?.();
+      } else if (ev.type === "reviews_changed" && ev.cafeId === cafeId) {
+        callbacks.onReviewsChange?.();
       }
     };
 
@@ -763,6 +864,7 @@ export function subscribeToCafeRealtime(
         callbacks.onMenuChange?.();
       }
       if (e.key.includes("cafe_")) callbacks.onCafeChange?.();
+      if (e.key.includes("reviews_")) callbacks.onReviewsChange?.();
     };
 
     window.addEventListener(CHANNEL_NAME, onCustom);
