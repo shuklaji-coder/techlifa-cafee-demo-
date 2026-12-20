@@ -125,6 +125,11 @@ export function ItemSheet({
             }}
             className="relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-border bg-surface shadow-sheet sm:rounded-3xl"
           >
+            {/* Top Gold Hairline */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[2px] bg-gradient-to-r from-transparent via-accent/80 to-transparent"
+            />
             {/* Drag Handle */}
             <div className="pointer-events-none absolute left-1/2 top-2.5 z-20 -translate-x-1/2 sm:hidden">
               <div className="h-1 w-10 rounded-full bg-white/40" />

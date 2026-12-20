@@ -171,6 +171,11 @@ export function CartSheet({
             transition={{ type: "spring", stiffness: 350, damping: 35 }}
             className="relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-border bg-surface shadow-sheet sm:rounded-3xl"
           >
+            {/* Top Gold Hairline */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none h-[2px] w-full bg-gradient-to-r from-transparent via-accent/80 to-transparent"
+            />
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>

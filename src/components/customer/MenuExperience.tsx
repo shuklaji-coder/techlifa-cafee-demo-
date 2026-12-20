@@ -29,6 +29,7 @@ import {
   QrCode,
   Search,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Star,
   UtensilsCrossed,
@@ -261,7 +262,7 @@ export function MenuExperience({
       ScrollTrigger.batch(cards, {
         start: "top 90%",
         once: true,
-        onEnter: (batch) => {
+          onEnter: (batch) => {
           gsap.to(batch, {
             opacity: 1,
             y: 0,
@@ -274,7 +275,7 @@ export function MenuExperience({
           });
         },
       });
-      ScrollTrigger.refresh();
+      requestAnimationFrame(() => ScrollTrigger.refresh(true));
     }, rootRef);
 
     return () => ctx.revert();
@@ -467,8 +468,13 @@ export function MenuExperience({
     <div
       ref={rootRef}
       style={skinVars as React.CSSProperties}
-      className="min-h-dvh bg-bg text-ink transition-colors duration-300"
+      className="relative min-h-dvh bg-bg text-ink transition-colors duration-300"
     >
+      {/* Subtle Ambient Top Spotlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-0 h-96 bg-[radial-gradient(ellipse_at_50%_0%,rgb(var(--skin-accent)/0.08),transparent_70%)]"
+      />
       {/* Scroll Progress Hairline */}
       {!prefersReduced && (
         <motion.div
@@ -572,13 +578,14 @@ export function MenuExperience({
             sizes="100vw"
             priority
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/55 to-bg" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-bg" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_35%,rgb(var(--skin-accent)/0.18),transparent_55%)]" />
         </motion.div>
 
-        <div className="relative z-10 mx-auto max-w-3xl px-4 pb-7 pt-4 sm:px-6">
+        <div className="relative z-10 mx-auto max-w-3xl px-4 pb-8 pt-4 sm:px-6">
           {/* Top Utility Navigation for Owners & Demo Skin Preview */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/45 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
+            <div className="inline-flex items-center gap-2 rounded-full bg-black/50 px-3.5 py-1.5 text-xs font-semibold text-white ring-1 ring-white/15 backdrop-blur-xl">
               <QrCode className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               <span>{tableNumber ? `Table ${tableNumber}` : "Dine-In Menu"}</span>
             </div>
@@ -591,14 +598,14 @@ export function MenuExperience({
                   onClick={() => setSkinMenuOpen((v) => !v)}
                   aria-expanded={skinMenuOpen}
                   aria-label="Preview color skins"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 text-xs font-medium text-white backdrop-blur-md transition hover:border-accent"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:ring-accent/70"
                 >
                   <Palette className="h-3.5 w-3.5 text-accent" />
                   <span className="hidden sm:inline">Theme</span>
                 </button>
 
                 {skinMenuOpen && (
-                  <div className="absolute right-0 top-11 z-40 w-48 rounded-2xl border border-border bg-surface p-2 shadow-2xl">
+                  <div className="absolute right-0 top-11 z-40 w-48 rounded-2xl border border-border bg-surface/95 p-2 shadow-2xl backdrop-blur-xl">
                     <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
                       Preview Cafe Skins
                     </p>
@@ -631,7 +638,7 @@ export function MenuExperience({
                 type="button"
                 onClick={handleQuickCallWaiter}
                 aria-label="Call waiter to table"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 text-xs font-medium text-white backdrop-blur-md transition hover:border-accent"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:ring-accent/70"
               >
                 <BellRing className="h-3.5 w-3.5 text-accent" />
                 <span className="hidden sm:inline">Waiter</span>
@@ -639,15 +646,19 @@ export function MenuExperience({
 
               <Link
                 href="/kitchen"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 text-xs font-medium text-white backdrop-blur-md transition hover:border-accent"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:ring-accent/70"
               >
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                </span>
                 <ChefHat className="h-3.5 w-3.5 text-accent" />
                 <span className="hidden sm:inline">Kitchen</span>
               </Link>
 
               <Link
                 href="/admin"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 text-xs font-medium text-white backdrop-blur-md transition hover:border-accent"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:ring-accent/70"
               >
                 <LayoutDashboard className="h-3.5 w-3.5 text-accent" />
                 <span className="hidden sm:inline">Admin</span>
@@ -658,16 +669,21 @@ export function MenuExperience({
           {/* Cafe Brand Identity */}
           <motion.div
             style={prefersReduced ? undefined : { y: heroContentY }}
-            className="mt-7 flex items-end gap-4"
+            className="mt-8 flex items-end gap-4"
           >
-            <CafeLogo name={cafe.name} logoUrl={cafe.logoUrl} size={60} />
+            <CafeLogo
+              name={cafe.name}
+              logoUrl={cafe.logoUrl}
+              size={64}
+              className="ring-2 ring-accent/30 ring-offset-2 ring-offset-black/40"
+            />
             <div className="min-w-0 flex-1">
-              <p className="gsap-hero-sub text-[10px] font-semibold uppercase tracking-[0.24em] text-accent">
+              <p className="gsap-hero-sub text-[10px] font-semibold uppercase tracking-[0.28em] text-accent">
                 Techlifa Presents
               </p>
               <h1
                 aria-label={cafe.name}
-                className="font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl [perspective:600px]"
+                className="mt-0.5 font-serif text-3xl font-semibold tracking-tight text-white sm:text-5xl [perspective:600px]"
               >
                 {cafe.name.split("").map((char, idx) => (
                   <span
@@ -681,19 +697,36 @@ export function MenuExperience({
                   </span>
                 ))}
               </h1>
-              <p className="gsap-hero-sub mt-1 text-sm text-white/80">
+              <p className="gsap-hero-sub mt-1.5 text-sm text-white/85">
                 {cafe.tagline}
               </p>
             </div>
           </motion.div>
 
-          {cafe.address && (
-            <p className="mt-3.5 inline-flex items-center gap-1.5 text-xs text-white/75">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
-              <span>{cafe.address}</span>
-            </p>
-          )}
+          {/* Address & Hospitality Highlights Strip */}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {cafe.address && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-[11px] text-white/85 ring-1 ring-white/10 backdrop-blur-md">
+                <MapPin className="h-3 w-3 shrink-0 text-accent" />
+                <span className="truncate">{cafe.address}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-400/25 backdrop-blur-md">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Open · Freshly Brewed
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-[11px] text-white/80 ring-1 ring-white/10 backdrop-blur-md">
+              <Clock className="h-3 w-3 text-accent" />
+              Avg 6–12 min
+            </span>
+          </div>
         </div>
+
+        {/* Bottom Gold Hairline Accent */}
+        <div
+          aria-hidden="true"
+          className="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-accent/45 to-transparent"
+        />
       </header>
 
       {/* Main Content */}
@@ -747,7 +780,7 @@ export function MenuExperience({
                       whileTap={prefersReduced ? undefined : { scale: 0.98 }}
                       transition={{ type: "spring", stiffness: 360, damping: 24 }}
                       onClick={() => setSelectedItem(item)}
-                      className="group w-[235px] shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-border bg-surface shadow-sm transition-colors hover:border-accent/60 hover:shadow-glow"
+                      className="group w-[240px] shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-border bg-surface ring-1 ring-inset ring-white/[0.06] shadow-md transition-colors hover:border-accent/60 hover:shadow-glow"
                     >
                       <div className="relative h-36 w-full overflow-hidden">
                         <ShimmerImage
@@ -756,23 +789,26 @@ export function MenuExperience({
                           sizes="240px"
                           className="transition-transform duration-500 group-hover:scale-105"
                         />
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/20" />
                         <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
                           <DietaryMark isVeg={item.isVeg} />
-                          <span className="rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-accent backdrop-blur-sm">
+                          <span className="rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-accent ring-1 ring-accent/30 backdrop-blur-md">
                             Chef&apos;s Pick
                           </span>
                         </div>
-                        <span className="absolute bottom-2 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+                        <span className="absolute bottom-2 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/15 backdrop-blur-md">
                           <Star className="h-3 w-3 fill-accent text-accent" />
                           {item.rating.toFixed(1)}
                         </span>
                       </div>
 
-                      <div className="p-3">
+                      <div className="p-3.5">
                         <h3 className="truncate font-serif text-base font-semibold text-ink">
                           {item.name}
                         </h3>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {item.prepTimeMins} min · House Signature
+                        </p>
                         <div className="mt-2.5 flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold tabular-nums text-ink">
                             {formatMoney(item.price, cafe.currencySymbol)}
@@ -841,7 +877,7 @@ export function MenuExperience({
         )}
 
         {/* Sticky Search + Veg Switch + Scroll-Spy Category Chips */}
-        <div className="sticky top-0 z-30 mt-4 border-y border-border/80 bg-bg/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+        <div className="sticky top-0 z-30 mt-5 border-y border-border/80 bg-bg/85 px-4 py-3 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:px-6">
           <div className="flex items-center gap-2.5">
             {/* Search */}
             <div className="relative flex-1">
@@ -855,7 +891,7 @@ export function MenuExperience({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search pour-over, sourdough, cheesecake..."
                 aria-label="Search menu items"
-                className="h-11 w-full rounded-xl border border-border bg-surface pl-10 pr-9 text-sm text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none"
+                className="h-11 w-full rounded-xl border border-border bg-surface/90 pl-10 pr-9 text-sm text-ink placeholder:text-muted/70 transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
               />
               {searchQuery && (
                 <button
@@ -1024,7 +1060,7 @@ export function MenuExperience({
                           }
                           whileTap={prefersReduced ? undefined : { scale: 0.985 }}
                           onClick={() => setSelectedItem(item)}
-                          className={`gsap-menu-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface transition-colors ${
+                          className={`gsap-menu-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface ring-1 ring-inset ring-white/[0.06] shadow-md transition-colors ${
                             item.inStock
                               ? "border-border hover:border-accent/60 hover:shadow-glow"
                               : "border-border/50 opacity-70"
@@ -1041,11 +1077,11 @@ export function MenuExperience({
                               sizes="(max-width: 640px) 100vw, 360px"
                               className={
                                 item.inStock
-                                  ? "group-hover:scale-105"
+                                  ? "transition-transform duration-500 group-hover:scale-105"
                                   : "grayscale"
                               }
                             />
-                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/25" />
 
                             {/* Top Badges */}
                             <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
@@ -1053,11 +1089,11 @@ export function MenuExperience({
                               {item.badges.map((badge) => (
                                 <span
                                   key={badge}
-                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md ${
                                     badge === "Spicy"
-                                      ? "bg-nonveg/85 text-white"
+                                      ? "bg-nonveg/90 text-white"
                                       : badge === "New"
-                                        ? "bg-emerald-700/85 text-white"
+                                        ? "bg-emerald-700/90 text-white"
                                         : "bg-accent text-accent-ink"
                                   }`}
                                 >
@@ -1076,11 +1112,11 @@ export function MenuExperience({
 
                             {/* Bottom Rating & Prep time */}
                             <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs font-medium text-white">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 backdrop-blur-sm">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 backdrop-blur-md">
                                 <Star className="h-3.5 w-3.5 fill-accent text-accent" />
                                 {item.rating.toFixed(1)}
                               </span>
-                              <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 backdrop-blur-sm">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 backdrop-blur-md">
                                 <Clock className="h-3 w-3 text-accent" />
                                 {item.prepTimeMins}m
                               </span>
@@ -1093,19 +1129,20 @@ export function MenuExperience({
                               <h3 className="font-serif text-xl font-semibold leading-snug text-ink">
                                 {item.name}
                               </h3>
-                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">
                                 {item.description}
                               </p>
                             </div>
 
-                            <div className="mt-4 flex items-center justify-between gap-3">
-                              <div>
+                            <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/50 pt-3">
+                              <div className="flex flex-col">
                                 <span className="text-base font-bold tabular-nums text-ink">
                                   {formatMoney(item.price, cafe.currencySymbol)}
                                 </span>
                                 {(item.sizes.length > 0 ||
                                   item.addons.length > 0) && (
-                                  <span className="ml-1.5 text-[10px] font-medium text-muted">
+                                  <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-accent/90">
+                                    <SlidersHorizontal className="h-2.5 w-2.5" />
                                     Customizable
                                   </span>
                                 )}
@@ -1187,13 +1224,19 @@ export function MenuExperience({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.3 }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-12 border-t border-border/60 px-4 pt-6 text-center sm:px-6"
+          className="mx-4 mt-14 rounded-3xl border border-border/70 bg-surface/60 px-6 py-7 text-center backdrop-blur-md sm:mx-6"
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-accent">
+          <div className="mx-auto mb-3 flex justify-center">
+            <CafeLogo name={cafe.name} logoUrl={cafe.logoUrl} size={42} />
+          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-accent">
             Techlifa Presents
           </p>
-          <p className="mt-1 text-xs text-muted">
-            {cafe.name} · Instant QR Table Ordering
+          <p className="mt-1 font-serif text-lg font-semibold text-ink">
+            {cafe.name}
+          </p>
+          <p className="mt-0.5 text-xs text-muted">
+            Instant QR Table Ordering · Freshly Crafted to Order
           </p>
         </motion.footer>
       </main>
