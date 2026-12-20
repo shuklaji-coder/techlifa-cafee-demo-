@@ -423,24 +423,26 @@ export function CartSheet({
                   {/* Payment Choice */}
                   <fieldset>
                     <legend className="text-xs font-semibold uppercase tracking-wider text-muted">
-                      Payment Preference
+                      Payment Option
                     </legend>
                     <div className="mt-2 grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => setPaymentMethod("upi")}
                         aria-pressed={paymentMethod === "upi"}
-                        className={`flex min-h-[54px] items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                        className={`flex min-h-[58px] items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition ${
                           paymentMethod === "upi"
-                            ? "border-accent bg-accent/12 text-ink"
+                            ? "border-accent bg-accent/12 text-ink shadow-sm"
                             : "border-border bg-surface-elevated/60 text-muted hover:text-ink"
                         }`}
                       >
                         <Smartphone className="h-4 w-4 shrink-0 text-accent" />
                         <div>
-                          <div className="text-xs font-semibold">UPI Pay</div>
+                          <div className="text-xs font-semibold">
+                            Pay Online
+                          </div>
                           <div className="text-[11px] text-muted">
-                            GPay / PhonePe
+                            UPI / GPay / PhonePe
                           </div>
                         </div>
                       </button>
@@ -449,9 +451,9 @@ export function CartSheet({
                         type="button"
                         onClick={() => setPaymentMethod("counter")}
                         aria-pressed={paymentMethod === "counter"}
-                        className={`flex min-h-[54px] items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                        className={`flex min-h-[58px] items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition ${
                           paymentMethod === "counter"
-                            ? "border-accent bg-accent/12 text-ink"
+                            ? "border-accent bg-accent/12 text-ink shadow-sm"
                             : "border-border bg-surface-elevated/60 text-muted hover:text-ink"
                         }`}
                       >
@@ -461,11 +463,17 @@ export function CartSheet({
                             Pay at Counter
                           </div>
                           <div className="text-[11px] text-muted">
-                            Cash / Card
+                            Cash / Card at Desk
                           </div>
                         </div>
                       </button>
                     </div>
+                    {paymentMethod === "upi" && cafe.upiId && (
+                      <p className="mt-2 rounded-xl border border-accent/25 bg-accent/5 px-3 py-2 text-[11px] text-muted">
+                        Instant UPI pay option ({cafe.upiId}) &amp; scannable
+                        QR invoice open right after placing your order.
+                      </p>
+                    )}
                   </fieldset>
 
                   {/* Bill / GST Breakdown */}

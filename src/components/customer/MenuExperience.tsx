@@ -19,8 +19,12 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   BellRing,
+  Check,
   ChefHat,
   Clock,
+  Copy,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   MapPin,
   Minus,
@@ -33,9 +37,11 @@ import {
   Sparkles,
   Star,
   UtensilsCrossed,
+  Wifi,
   WifiOff,
   X,
 } from "lucide-react";
+import QRCode from "qrcode";
 import {
   CafeConfig,
   CafeOrder,
@@ -113,6 +119,10 @@ export function MenuExperience({
   const [trackerOpen, setTrackerOpen] = useState(false);
   const [waiterToast, setWaiterToast] = useState(false);
   const [skinMenuOpen, setSkinMenuOpen] = useState(false);
+  const [showWifiPassword, setShowWifiPassword] = useState(true);
+  const [wifiCopied, setWifiCopied] = useState(false);
+  const [wifiQrOpen, setWifiQrOpen] = useState(false);
+  const [wifiQrDataUrl, setWifiQrDataUrl] = useState<string>("");
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLElement | null>(null);
@@ -471,6 +481,33 @@ export function MenuExperience({
     setTimeout(() => setWaiterToast(false), 4000);
   };
 
+  useEffect(() => {
+    if (!wifiQrOpen || !cafe.wifiSsid) return;
+    const ssid = cafe.wifiSsid;
+    const pass = cafe.wifiPassword ?? "";
+    const payload = pass
+      ? `WIFI:T:WPA;S:${ssid};P:${pass};;`
+      : `WIFI:T:nopass;S:${ssid};;`;
+    QRCode.toDataURL(payload, {
+      width: 220,
+      margin: 1,
+      color: { dark: "#120D0A", light: "#FFFDF9" },
+    })
+      .then(setWifiQrDataUrl)
+      .catch(() => {});
+  }, [wifiQrOpen, cafe.wifiSsid, cafe.wifiPassword]);
+
+  const handleCopyWifiPassword = async () => {
+    if (!cafe.wifiPassword) return;
+    try {
+      await navigator.clipboard.writeText(cafe.wifiPassword);
+      setWifiCopied(true);
+      setTimeout(() => setWifiCopied(false), 2500);
+    } catch {
+      // Ignore clipboard failures on insecure origins
+    }
+  };
+
   const activeSkin = previewSkin ?? cafe.skin;
   const skinVars = getSkinStyleVars(activeSkin, previewSkin ? null : cafe.accentOverride);
 
@@ -729,6 +766,15 @@ export function MenuExperience({
               <Clock className="h-3 w-3 text-accent" />
               Avg 6–12 min
             </span>
+            {cafe.wifiSsid && (
+              <a
+                href="#cafe-wifi"
+                className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-[11px] font-medium text-accent ring-1 ring-accent/35 backdrop-blur-md transition hover:bg-accent/15"
+              >
+                <Wifi className="h-3 w-3" />
+                <span>Free Wi-Fi</span>
+              </a>
+            )}
           </div>
         </div>
 
@@ -1228,6 +1274,130 @@ export function MenuExperience({
             })
           )}
         </div>
+
+        {/* Complimentary Cafe Wi-Fi & Password Card */}
+        {cafe.wifiSsid && (
+          <section
+            id="cafe-wifi"
+            aria-label="Complimentary cafe Wi-Fi"
+            className="mx-4 mt-10 scroll-mt-24 rounded-3xl border border-accent/35 bg-gradient-to-br from-surface via-surface-elevated/80 to-surface p-5 shadow-lg sm:mx-6 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-accent/40 bg-accent/15 text-accent shadow-glow">
+                  <Wifi className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-accent">
+                    Complimentary Guest Wi-Fi
+                  </p>
+                  <h2 className="font-serif text-xl font-semibold text-ink">
+                    Stay Connected at {cafe.name}
+                  </h2>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setWifiQrOpen((v) => !v)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition hover:border-accent/60"
+              >
+                <QrCode className="h-3.5 w-3.5 text-accent" />
+                <span>{wifiQrOpen ? "Hide Wi-Fi QR" : "Scan to Connect"}</span>
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-border bg-bg/60 px-4 py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  Network Name (SSID)
+                </p>
+                <p className="mt-1 font-mono text-sm font-semibold text-ink">
+                  {cafe.wifiSsid}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-bg/60 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    Wi-Fi Password
+                  </p>
+                  <p className="mt-1 truncate font-mono text-sm font-semibold text-accent">
+                    {cafe.wifiPassword
+                      ? showWifiPassword
+                        ? cafe.wifiPassword
+                        : "••••••••••"
+                      : "Open Network"}
+                  </p>
+                </div>
+
+                {cafe.wifiPassword && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowWifiPassword((v) => !v)}
+                      aria-label={
+                        showWifiPassword ? "Hide Wi-Fi password" : "Show Wi-Fi password"
+                      }
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-muted transition hover:text-ink"
+                    >
+                      {showWifiPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyWifiPassword}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-bold text-accent-ink shadow-glow transition hover:opacity-95"
+                    >
+                      {wifiCopied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <AnimatePresence>
+              {wifiQrOpen && wifiQrDataUrl && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-4 flex flex-col items-center rounded-2xl border border-border bg-bg/50 p-4 text-center">
+                    <div className="overflow-hidden rounded-xl bg-[#FFFDF9] p-2.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={wifiQrDataUrl}
+                        alt={`Wi-Fi QR code for ${cafe.wifiSsid}`}
+                        className="h-36 w-36"
+                      />
+                    </div>
+                    <p className="mt-2.5 text-xs text-muted">
+                      Scan with a second phone camera to join{" "}
+                      <strong className="text-ink">{cafe.wifiSsid}</strong>{" "}
+                      instantly.
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        )}
 
         <motion.footer
           initial={prefersReduced ? false : { opacity: 0, y: 16 }}

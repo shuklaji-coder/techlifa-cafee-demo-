@@ -113,7 +113,7 @@ export async function generateOrderBillPdf(
   doc.setFontSize(9.5);
   doc.text(formattedDate, margin + 58, y + 15.5);
   doc.text(
-    order.paymentMethod === "upi" ? "UPI Instant" : "Pay at Counter",
+    order.paymentMethod === "upi" ? "Pay Online (UPI)" : "Pay at Counter",
     margin + 115,
     y + 15.5
   );

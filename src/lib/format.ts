@@ -74,7 +74,7 @@ export function buildWhatsAppOrderUrl(
       : null,
     `GST (${cafe.gstPercent}%): ${formatMoney(order.gstAmount, cafe.currencySymbol)}`,
     `*Total: ${formatMoney(order.total, cafe.currencySymbol)}*`,
-    `Payment: ${order.paymentMethod === "upi" ? "UPI" : "Pay at Counter"}`,
+    `Payment: ${order.paymentMethod === "upi" ? "Pay Online (UPI)" : "Pay at Counter"}`,
   ].filter(Boolean);
 
   const text = encodeURIComponent(lines.join("\n"));

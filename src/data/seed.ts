@@ -15,6 +15,8 @@ export const SEED_CAFE: CafeConfig = {
   gstPercent: 5,
   upiId: "cafewala@okaxis",
   address: "24, 12th Main, Indiranagar, Bengaluru 560038",
+  wifiSsid: "Cafewala_Guest",
+  wifiPassword: "brew@2026",
   coupons: [
     {
       code: "FIRST10",

@@ -42,6 +42,10 @@ export async function loadServerCafeBundle(slug: string): Promise<{
             gstPercent: Number(raw.gstPercent ?? 5),
             upiId: String(raw.upiId ?? ""),
             address: String(raw.address ?? ""),
+            wifiSsid: raw.wifiSsid ? String(raw.wifiSsid) : SEED_CAFE.wifiSsid,
+            wifiPassword: raw.wifiPassword
+              ? String(raw.wifiPassword)
+              : SEED_CAFE.wifiPassword,
             coupons: Array.isArray(raw.coupons)
               ? (raw.coupons as CafeConfig["coupons"])
               : SEED_CAFE.coupons,

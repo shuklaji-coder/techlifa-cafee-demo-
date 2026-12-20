@@ -31,6 +31,8 @@ export interface CafeConfig {
   gstPercent: number;
   upiId: string;
   address: string;
+  wifiSsid?: string;
+  wifiPassword?: string;
   coupons: CouponConfig[];
 }
 

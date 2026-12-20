@@ -635,6 +635,44 @@ export function AdminDashboard() {
                     className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
                   />
                 </div>
+
+                <div>
+                  <label
+                    htmlFor="brand-wifi-ssid"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Guest Wi-Fi Name (SSID)
+                  </label>
+                  <input
+                    id="brand-wifi-ssid"
+                    type="text"
+                    value={cafe.wifiSsid ?? ""}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, wifiSsid: e.target.value })
+                    }
+                    placeholder="Cafewala_Guest"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="brand-wifi-pass"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Guest Wi-Fi Password
+                  </label>
+                  <input
+                    id="brand-wifi-pass"
+                    type="text"
+                    value={cafe.wifiPassword ?? ""}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, wifiPassword: e.target.value })
+                    }
+                    placeholder="brew@2026"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* Logo Upload */}

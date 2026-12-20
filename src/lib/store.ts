@@ -98,6 +98,10 @@ function mapCafeDoc(id: string, row: Record<string, unknown>): CafeConfig {
     gstPercent: Number(row.gstPercent ?? 5),
     upiId: String(row.upiId ?? ""),
     address: String(row.address ?? ""),
+    wifiSsid: row.wifiSsid ? String(row.wifiSsid) : SEED_CAFE.wifiSsid,
+    wifiPassword: row.wifiPassword
+      ? String(row.wifiPassword)
+      : SEED_CAFE.wifiPassword,
     coupons: Array.isArray(row.coupons)
       ? (row.coupons as CafeConfig["coupons"])
       : SEED_CAFE.coupons,
