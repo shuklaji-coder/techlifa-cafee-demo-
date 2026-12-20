@@ -582,7 +582,7 @@ export function MenuExperience({
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_35%,rgb(var(--skin-accent)/0.18),transparent_55%)]" />
         </motion.div>
 
-        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-8 pt-4 sm:px-6">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 pb-8 pt-4 sm:px-6">
           {/* Top Utility Navigation for Owners & Demo Skin Preview */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 rounded-full bg-black/50 px-3.5 py-1.5 text-xs font-semibold text-white ring-1 ring-white/15 backdrop-blur-xl">
@@ -730,7 +730,7 @@ export function MenuExperience({
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl pb-36">
+      <main className="mx-auto max-w-7xl pb-36">
         {/* Chef's Picks Continuous Left-to-Right Marquee */}
         {chefsPicks.length > 0 && (
           <section
@@ -872,68 +872,6 @@ export function MenuExperience({
                   );
                 })}
               </div>
-            </div>
-          </section>
-        )}
-
-        {/* 4-Column Category Explorer Grid (2x2 mobile, 4-across desktop) */}
-        {categories.length > 0 && (
-          <section
-            aria-label="Explore menu collections"
-            className="px-4 pt-6 sm:px-6"
-          >
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="font-serif text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-                Explore Collections
-              </h2>
-              <span className="text-[11px] font-medium uppercase tracking-widest text-muted">
-                4 × 4 Curated Menu
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-              {categories.map((cat) => {
-                const catItems = items.filter((i) => i.categoryId === cat.id);
-                const cover = catItems[0];
-                const isActive = activeCategoryId === cat.id;
-                return (
-                  <motion.button
-                    key={cat.id}
-                    type="button"
-                    whileHover={prefersReduced ? undefined : { y: -3 }}
-                    whileTap={prefersReduced ? undefined : { scale: 0.98 }}
-                    onClick={() => scrollToCategory(cat.id)}
-                    className={`group relative flex aspect-[16/10] w-full overflow-hidden rounded-2xl border text-left transition ${
-                      isActive
-                        ? "border-accent shadow-glow"
-                        : "border-border hover:border-accent/60"
-                    }`}
-                  >
-                    {cover && (
-                      <ShimmerImage
-                        src={cover.imageUrl}
-                        alt={cat.name}
-                        sizes="(max-width: 640px) 50vw, 280px"
-                        className="transition-transform duration-500 group-hover:scale-105"
-                      />
-                    )}
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
-                    <div className="relative z-10 mt-auto flex w-full items-end justify-between gap-2 p-3">
-                      <div className="min-w-0">
-                        <p className="truncate font-serif text-base font-semibold text-white sm:text-lg">
-                          {cat.name}
-                        </p>
-                        <p className="text-[10px] font-medium uppercase tracking-wider text-accent">
-                          {catItems.length} dishes
-                        </p>
-                      </div>
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-bold text-white backdrop-blur-md transition group-hover:bg-accent group-hover:text-accent-ink">
-                        →
-                      </span>
-                    </div>
-                  </motion.button>
-                );
-              })}
             </div>
           </section>
         )}
@@ -1109,7 +1047,7 @@ export function MenuExperience({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
                     {catItems.map((item) => {
                       const qty = getItemQuantityInCart(item.id);
                       return (
@@ -1136,7 +1074,7 @@ export function MenuExperience({
                             <ShimmerImage
                               src={item.imageUrl}
                               alt={item.imageAlt}
-                              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 300px"
                               className={
                                 item.inStock
                                   ? "transition-transform duration-500 group-hover:scale-105"
@@ -1146,12 +1084,12 @@ export function MenuExperience({
                             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/25" />
 
                             {/* Top Badges */}
-                            <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
-                              <DietaryMark isVeg={item.isVeg} size="sm" />
-                              {item.badges.slice(0, 1).map((badge) => (
+                            <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                              <DietaryMark isVeg={item.isVeg} size="md" />
+                              {item.badges.map((badge) => (
                                 <span
                                   key={badge}
-                                  className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md sm:px-2.5 sm:text-[10px] ${
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-sm backdrop-blur-md ${
                                     badge === "Spicy"
                                       ? "bg-nonveg/90 text-white"
                                       : badge === "New"
@@ -1166,53 +1104,53 @@ export function MenuExperience({
 
                             {!item.inStock && (
                               <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
-                                <span className="rounded-full border border-white/25 bg-black/75 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-white sm:text-xs">
+                                <span className="rounded-full border border-white/25 bg-black/75 px-3.5 py-1 text-xs font-semibold uppercase tracking-widest text-white">
                                   Sold Out
                                 </span>
                               </div>
                             )}
 
                             {/* Bottom Rating & Prep time */}
-                            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] font-medium text-white sm:bottom-2.5 sm:left-3 sm:right-3 sm:text-xs">
-                              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2 py-0.5 backdrop-blur-md">
-                                <Star className="h-3 w-3 fill-accent text-accent" />
+                            <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs font-medium text-white">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 backdrop-blur-md">
+                                <Star className="h-3.5 w-3.5 fill-accent text-accent" />
                                 {item.rating.toFixed(1)}
                               </span>
-                              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2 py-0.5 backdrop-blur-md">
-                                <Clock className="h-2.5 w-2.5 text-accent sm:h-3 sm:w-3" />
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 backdrop-blur-md">
+                                <Clock className="h-3 w-3 text-accent" />
                                 {item.prepTimeMins}m
                               </span>
                             </div>
                           </motion.div>
 
                           {/* Details */}
-                          <div className="flex flex-1 flex-col justify-between p-2.5 sm:p-4">
+                          <div className="flex flex-1 flex-col justify-between p-4">
                             <div>
-                              <h3 className="font-serif text-[15px] font-semibold leading-snug text-ink sm:text-lg">
+                              <h3 className="font-serif text-xl font-semibold leading-snug text-ink">
                                 {item.name}
                               </h3>
-                              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted sm:text-xs">
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">
                                 {item.description}
                               </p>
                             </div>
 
-                            <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/50 pt-2.5 sm:mt-4 sm:pt-3">
-                              <div className="flex flex-col min-w-0">
-                                <span className="text-sm font-bold tabular-nums text-ink sm:text-base">
+                            <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/50 pt-3">
+                              <div className="flex flex-col">
+                                <span className="text-base font-bold tabular-nums text-ink">
                                   {formatMoney(item.price, cafe.currencySymbol)}
                                 </span>
                                 {(item.sizes.length > 0 ||
                                   item.addons.length > 0) && (
-                                  <span className="mt-0.5 inline-flex items-center gap-1 truncate text-[9px] font-medium text-accent/90 sm:text-[10px]">
-                                    <SlidersHorizontal className="h-2.5 w-2.5 shrink-0" />
-                                    <span className="truncate">Custom</span>
+                                  <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-accent/90">
+                                    <SlidersHorizontal className="h-2.5 w-2.5" />
+                                    Customizable
                                   </span>
                                 )}
                               </div>
 
                               {!item.inStock ? (
-                                <span className="text-[11px] font-semibold text-muted">
-                                  Sold out
+                                <span className="text-xs font-semibold text-muted">
+                                  Unavailable
                                 </span>
                               ) : (
                                 <AnimatePresence mode="wait" initial={false}>
@@ -1224,7 +1162,7 @@ export function MenuExperience({
                                       exit={{ scale: 0.86, opacity: 0 }}
                                       transition={{ duration: 0.16 }}
                                       onClick={(e) => e.stopPropagation()}
-                                      className="flex h-9 items-center rounded-xl border border-accent bg-accent/15 px-0.5 text-accent sm:h-10 sm:px-1"
+                                      className="flex h-11 items-center rounded-xl border border-accent bg-accent/15 px-1 text-accent"
                                     >
                                       <button
                                         type="button"
@@ -1232,11 +1170,11 @@ export function MenuExperience({
                                         onClick={(e) =>
                                           adjustMenuItemQty(item, -1, e)
                                         }
-                                        className="flex h-8 w-7 items-center justify-center rounded-lg transition hover:bg-accent/20 sm:h-9 sm:w-8"
+                                        className="flex h-10 w-9 items-center justify-center rounded-lg transition hover:bg-accent/20"
                                       >
-                                        <Minus className="h-3.5 w-3.5" />
+                                        <Minus className="h-4 w-4" />
                                       </button>
-                                      <span className="w-5 text-center text-xs font-bold tabular-nums text-ink sm:w-6 sm:text-sm">
+                                      <span className="w-6 text-center text-sm font-bold tabular-nums text-ink">
                                         {qty}
                                       </span>
                                       <button
@@ -1245,9 +1183,9 @@ export function MenuExperience({
                                         onClick={(e) =>
                                           adjustMenuItemQty(item, 1, e)
                                         }
-                                        className="flex h-8 w-7 items-center justify-center rounded-lg transition hover:bg-accent/20 sm:h-9 sm:w-8"
+                                        className="flex h-10 w-9 items-center justify-center rounded-lg transition hover:bg-accent/20"
                                       >
-                                        <Plus className="h-3.5 w-3.5" />
+                                        <Plus className="h-4 w-4" />
                                       </button>
                                     </motion.div>
                                   ) : (
@@ -1261,7 +1199,7 @@ export function MenuExperience({
                                       <RippleButton
                                         type="button"
                                         onClick={(e) => quickAddMenuItem(item, e)}
-                                        className="flex h-9 min-w-[64px] items-center justify-center rounded-xl border border-accent/60 bg-accent/15 px-3 text-[11px] font-bold tracking-wider text-accent transition hover:bg-accent hover:text-accent-ink sm:h-10 sm:min-w-[78px] sm:px-4 sm:text-xs"
+                                        className="flex h-11 min-w-[82px] items-center justify-center rounded-xl border border-accent/60 bg-accent/15 px-4 text-xs font-bold tracking-wider text-accent transition hover:bg-accent hover:text-accent-ink"
                                       >
                                         ADD
                                       </RippleButton>
