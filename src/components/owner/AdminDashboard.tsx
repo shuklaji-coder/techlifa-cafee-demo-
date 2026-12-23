@@ -1,27 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BarChart3,
   Check,
   ChefHat,
+  CreditCard,
   ExternalLink,
   ImagePlus,
   Palette,
   Plus,
   QrCode,
   Save,
+  ShoppingBag,
+  Smartphone,
   Sparkles,
   Star,
   Trash2,
+  TrendingUp,
   Utensils,
 } from "lucide-react";
 import {
   BadgeType,
   CafeConfig,
+  CafeOrder,
   CafeSkin,
   MenuCategory,
   MenuItem,
@@ -33,6 +39,7 @@ import {
   deleteMenuItem,
   fetchCafeBundle,
   fetchCafeReviews,
+  fetchOrders,
   reorderCategories,
   saveCafeBranding,
   saveMenuItem,
@@ -51,7 +58,7 @@ import {
 } from "@/components/ui/MotionPrimitives";
 import { QrGeneratorPanel } from "./QrGeneratorPanel";
 
-type AdminTab = "menu" | "branding" | "qr" | "reviews";
+type AdminTab = "menu" | "analytics" | "branding" | "qr" | "reviews";
 
 const EMPTY_ITEM = (cafeId: string, categoryId: string): MenuItem => ({
   id:
@@ -81,6 +88,7 @@ export function AdminDashboard() {
   const [cafe, setCafe] = useState<CafeConfig | null>(null);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
+  const [orders, setOrders] = useState<CafeOrder[]>([]);
   const [reviews, setReviews] = useState<OrderReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -101,8 +109,12 @@ export function AdminDashboard() {
     setCafe(bundle.cafe);
     setCategories(bundle.categories);
     setItems(bundle.items);
-    const rev = await fetchCafeReviews(bundle.cafe.id);
+    const [rev, ord] = await Promise.all([
+      fetchCafeReviews(bundle.cafe.id),
+      fetchOrders(bundle.cafe.id),
+    ]);
     setReviews(rev);
+    setOrders(ord);
     setLoading(false);
   }, []);
 
@@ -117,8 +129,69 @@ export function AdminDashboard() {
         const rev = await fetchCafeReviews(cafe.id);
         setReviews(rev);
       },
+      onOrdersChange: async () => {
+        const ord = await fetchOrders(cafe.id);
+        setOrders(ord);
+      },
     });
   }, [cafe]);
+
+  const analytics = useMemo(() => {
+    const todayStr = new Date().toDateString();
+    const todayOrders = orders.filter(
+      (o) => new Date(o.createdAt).toDateString() === todayStr
+    );
+    const todayRevenue = todayOrders.reduce((sum, o) => sum + o.total, 0);
+    const totalRevenue = orders.reduce((sum, o) => sum + o.total, 0);
+    const avgOrderValue =
+      orders.length > 0 ? Math.round(totalRevenue / orders.length) : 0;
+
+    const onlineOrders = orders.filter((o) => o.paymentMethod === "upi");
+    const counterOrders = orders.filter((o) => o.paymentMethod === "counter");
+    const onlineRevenue = onlineOrders.reduce((sum, o) => sum + o.total, 0);
+    const counterRevenue = counterOrders.reduce((sum, o) => sum + o.total, 0);
+    const onlinePct =
+      orders.length > 0
+        ? Math.round((onlineOrders.length / orders.length) * 100)
+        : 0;
+
+    const dishMap = new Map<
+      string,
+      { name: string; qty: number; revenue: number }
+    >();
+    orders.forEach((order) => {
+      order.items.forEach((line) => {
+        const prev = dishMap.get(line.name) ?? {
+          name: line.name,
+          qty: 0,
+          revenue: 0,
+        };
+        dishMap.set(line.name, {
+          name: line.name,
+          qty: prev.qty + line.quantity,
+          revenue: prev.revenue + line.lineTotal,
+        });
+      });
+    });
+
+    const topDishes = Array.from(dishMap.values())
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+      .slice(0, 3);
+
+    return {
+      todayOrdersCount: todayOrders.length,
+      todayRevenue,
+      totalOrdersCount: orders.length,
+      totalRevenue,
+      avgOrderValue,
+      onlineCount: onlineOrders.length,
+      counterCount: counterOrders.length,
+      onlineRevenue,
+      counterRevenue,
+      onlinePct,
+      topDishes,
+    };
+  }, [orders]);
 
   const handleToggleStock = async (item: MenuItem) => {
     const updated = { ...item, inStock: !item.inStock };
@@ -286,6 +359,7 @@ export function AdminDashboard() {
           {(
             [
               { id: "menu", label: "Menu & Stock", icon: Utensils },
+              { id: "analytics", label: "Sales Analytics", icon: BarChart3 },
               { id: "branding", label: "Cafe Branding", icon: Palette },
               { id: "qr", label: "Table QR Cards", icon: QrCode },
               {
@@ -673,6 +747,29 @@ export function AdminDashboard() {
                     className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
                   />
                 </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="brand-google-review"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Google Review Link (4–5★ Booster)
+                  </label>
+                  <input
+                    id="brand-google-review"
+                    type="url"
+                    value={cafe.googleReviewUrl ?? ""}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, googleReviewUrl: e.target.value })
+                    }
+                    placeholder="https://g.page/r/your-cafe/review"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-muted">
+                    Guests giving 4★ or 5★ see a 1-tap button to post on Google
+                    Maps; 1–3★ stay private here.
+                  </p>
+                </div>
               </div>
 
               {/* Logo Upload */}
@@ -887,6 +984,172 @@ export function AdminDashboard() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 5: SALES ANALYTICS */}
+        {tab === "analytics" && (
+          <div className="space-y-6">
+            {/* Top KPI Grid */}
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+              <div className="rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/15 via-surface to-surface p-4 shadow-glow">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                  Today&apos;s Revenue
+                </p>
+                <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink sm:text-3xl">
+                  {formatMoney(analytics.todayRevenue, cafe.currencySymbol)}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  {analytics.todayOrdersCount} orders today
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Total Revenue
+                </p>
+                <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink sm:text-3xl">
+                  {formatMoney(analytics.totalRevenue, cafe.currencySymbol)}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  Across {analytics.totalOrdersCount} orders
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Avg Order Value
+                </p>
+                <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink sm:text-3xl">
+                  {formatMoney(analytics.avgOrderValue, cafe.currencySymbol)}
+                </p>
+                <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                  <TrendingUp className="h-3 w-3" />
+                  <span>With pairings &amp; add-ons</span>
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Guest Rating
+                </p>
+                <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink sm:text-3xl">
+                  {reviews.length > 0
+                    ? (
+                        reviews.reduce((sum, r) => sum + r.rating, 0) /
+                        reviews.length
+                      ).toFixed(1)
+                    : "5.0"}
+                  <span className="text-base text-accent"> ★</span>
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  {reviews.length} guest{" "}
+                  {reviews.length === 1 ? "review" : "reviews"}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {/* Online vs Counter Payment Split */}
+              <section className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-xl font-semibold text-ink">
+                    Payment Split
+                  </h2>
+                  <span className="text-xs font-medium text-muted">
+                    {analytics.totalOrdersCount} total orders
+                  </span>
+                </div>
+
+                <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-surface-elevated">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-500"
+                    style={{ width: `${analytics.onlinePct}%` }}
+                  />
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-accent/30 bg-accent/10 p-3.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-accent">
+                      <Smartphone className="h-4 w-4" />
+                      <span>Pay Online (UPI)</span>
+                    </div>
+                    <p className="mt-2 text-lg font-bold tabular-nums text-ink">
+                      {formatMoney(
+                        analytics.onlineRevenue,
+                        cafe.currencySymbol
+                      )}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {analytics.onlineCount} orders ({analytics.onlinePct}%)
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-surface-elevated/70 p-3.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                      <CreditCard className="h-4 w-4 text-muted" />
+                      <span>Pay at Counter</span>
+                    </div>
+                    <p className="mt-2 text-lg font-bold tabular-nums text-ink">
+                      {formatMoney(
+                        analytics.counterRevenue,
+                        cafe.currencySymbol
+                      )}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {analytics.counterCount} orders (
+                      {analytics.totalOrdersCount > 0
+                        ? 100 - analytics.onlinePct
+                        : 0}
+                      %)
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* Top 3 Bestselling Dishes */}
+              <section className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-xl font-semibold text-ink">
+                    Top 3 Bestselling Dishes
+                  </h2>
+                  <ShoppingBag className="h-4 w-4 text-accent" />
+                </div>
+
+                {analytics.topDishes.length === 0 ? (
+                  <p className="mt-6 text-center text-sm text-muted">
+                    Place an order to see live dish rankings.
+                  </p>
+                ) : (
+                  <ol className="mt-4 space-y-2.5">
+                    {analytics.topDishes.map((dish, idx) => (
+                      <li
+                        key={dish.name}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-elevated/60 px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-xs font-bold text-accent">
+                            #{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-ink">
+                              {dish.name}
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              {dish.qty} {dish.qty === 1 ? "unit" : "units"}{" "}
+                              ordered
+                            </p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-sm font-bold tabular-nums text-accent">
+                          {formatMoney(dish.revenue, cafe.currencySymbol)}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </div>
           </div>
         )}
       </main>

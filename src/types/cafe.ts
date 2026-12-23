@@ -33,6 +33,7 @@ export interface CafeConfig {
   address: string;
   wifiSsid?: string;
   wifiPassword?: string;
+  googleReviewUrl?: string;
   coupons: CouponConfig[];
 }
 

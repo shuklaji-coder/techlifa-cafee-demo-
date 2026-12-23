@@ -387,8 +387,24 @@ export function OrderTrackerSheet({
                           Thank you for your review, {order.customerName}!
                         </p>
                         <p className="mt-0.5 text-xs text-muted">
-                          Your feedback has been shared with {cafe.name}.
+                          {existingReview.rating >= 4
+                            ? `We're thrilled you loved ${cafe.name}!`
+                            : `Your feedback was sent privately to ${cafe.name}'s manager so we can make your next visit better.`}
                         </p>
+                        {existingReview.rating >= 4 && cafe.googleReviewUrl && (
+                          <a
+                            href={cafe.googleReviewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-3 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-ink shadow-glow transition hover:opacity-95"
+                          >
+                            <Star className="h-3.5 w-3.5 fill-current" />
+                            <span>
+                              Share Your {existingReview.rating}★ on Google Maps
+                            </span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
                         {existingReview.tags.length > 0 && (
                           <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
                             {existingReview.tags.map((tag) => (

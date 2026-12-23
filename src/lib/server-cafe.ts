@@ -46,6 +46,9 @@ export async function loadServerCafeBundle(slug: string): Promise<{
             wifiPassword: raw.wifiPassword
               ? String(raw.wifiPassword)
               : SEED_CAFE.wifiPassword,
+            googleReviewUrl: raw.googleReviewUrl
+              ? String(raw.googleReviewUrl)
+              : SEED_CAFE.googleReviewUrl,
             coupons: Array.isArray(raw.coupons)
               ? (raw.coupons as CafeConfig["coupons"])
               : SEED_CAFE.coupons,

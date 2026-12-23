@@ -17,6 +17,8 @@ export const SEED_CAFE: CafeConfig = {
   address: "24, 12th Main, Indiranagar, Bengaluru 560038",
   wifiSsid: "Cafewala_Guest",
   wifiPassword: "brew@2026",
+  googleReviewUrl:
+    "https://www.google.com/maps/search/?api=1&query=Cafewala+Indiranagar+Bengaluru",
   coupons: [
     {
       code: "FIRST10",

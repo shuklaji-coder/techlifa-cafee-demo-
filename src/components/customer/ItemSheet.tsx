@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Minus, Plus, Star, X } from "lucide-react";
+import { Check, Clock, Minus, Plus, Sparkles, Star, X } from "lucide-react";
 import {
   CartItem,
   ItemAddonOption,
@@ -19,6 +19,7 @@ import { formatMoney } from "@/lib/format";
 
 interface ItemSheetProps {
   item: MenuItem | null;
+  allItems?: MenuItem[];
   currencySymbol: string;
   onClose: () => void;
   onAddToCart: (cartItem: CartItem) => void;
@@ -26,6 +27,7 @@ interface ItemSheetProps {
 
 export function ItemSheet({
   item,
+  allItems = [],
   currencySymbol,
   onClose,
   onAddToCart,
@@ -34,6 +36,7 @@ export function ItemSheet({
   const [selectedAddons, setSelectedAddons] = useState<ItemAddonOption[]>([]);
   const [note, setNote] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [addedPairingIds, setAddedPairingIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (item) {
@@ -41,8 +44,53 @@ export function ItemSheet({
       setSelectedAddons([]);
       setNote("");
       setQuantity(1);
+      setAddedPairingIds({});
     }
   }, [item]);
+
+  // Smart Barista Pairing Upsells based on category & dietary preference
+  const pairings = useMemo(() => {
+    if (!item || allItems.length === 0) return [];
+    const preferredCategories =
+      item.categoryId === "cat-coffee" || item.categoryId === "cat-coolers"
+        ? ["cat-desserts", "cat-kitchen"]
+        : item.categoryId === "cat-kitchen"
+          ? ["cat-coffee", "cat-coolers"]
+          : ["cat-coffee", "cat-coolers"];
+
+    return allItems
+      .filter(
+        (candidate) =>
+          candidate.id !== item.id &&
+          candidate.inStock &&
+          (!item.isVeg || candidate.isVeg) &&
+          preferredCategories.includes(candidate.categoryId)
+      )
+      .sort((a, b) => Number(b.isChefsPick) - Number(a.isChefsPick))
+      .slice(0, 2);
+  }, [item, allItems]);
+
+  const handleAddPairing = (paired: MenuItem) => {
+    const defaultSize = paired.sizes[0] ?? null;
+    const unitPrice = paired.price + (defaultSize?.priceDelta ?? 0);
+    onAddToCart({
+      cartItemId: `${paired.id}::${defaultSize?.id ?? "std"}::::`,
+      menuItemId: paired.id,
+      name: paired.name,
+      imageUrl: paired.imageUrl,
+      isVeg: paired.isVeg,
+      basePrice: paired.price,
+      selectedSize: defaultSize,
+      selectedAddons: [],
+      note: "",
+      quantity: 1,
+      unitPrice,
+    });
+    setAddedPairingIds((prev) => ({ ...prev, [paired.id]: true }));
+    setTimeout(() => {
+      setAddedPairingIds((prev) => ({ ...prev, [paired.id]: false }));
+    }, 1800);
+  };
 
   useEffect(() => {
     if (!item) return;
@@ -293,6 +341,70 @@ export function ItemSheet({
                   className="mt-2 w-full rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                 />
               </div>
+
+              {/* Smart Pairing Upsell ("Barista Recommends With This") */}
+              {pairings.length > 0 && (
+                <div className="mt-5 rounded-2xl border border-accent/25 bg-surface-elevated/55 p-3.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Pairs Best With</span>
+                  </div>
+                  <div className="mt-2.5 space-y-2">
+                    {pairings.map((paired) => {
+                      const justAdded = Boolean(addedPairingIds[paired.id]);
+                      return (
+                        <div
+                          key={paired.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/90 p-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg">
+                              <ShimmerImage
+                                src={paired.imageUrl}
+                                alt={paired.imageAlt}
+                                sizes="48px"
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <DietaryMark isVeg={paired.isVeg} />
+                                <p className="truncate text-xs font-semibold text-ink">
+                                  {paired.name}
+                                </p>
+                              </div>
+                              <p className="mt-0.5 text-xs font-bold text-accent">
+                                {formatMoney(paired.price, currencySymbol)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleAddPairing(paired)}
+                            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-3 text-xs font-bold transition ${
+                              justAdded
+                                ? "border-veg bg-veg/15 text-veg"
+                                : "border-accent/60 bg-accent/15 text-accent hover:bg-accent hover:text-accent-ink"
+                            }`}
+                          >
+                            {justAdded ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                <span>Added</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Add</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Sticky Bottom Bar */}

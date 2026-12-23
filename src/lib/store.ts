@@ -102,6 +102,9 @@ function mapCafeDoc(id: string, row: Record<string, unknown>): CafeConfig {
     wifiPassword: row.wifiPassword
       ? String(row.wifiPassword)
       : SEED_CAFE.wifiPassword,
+    googleReviewUrl: row.googleReviewUrl
+      ? String(row.googleReviewUrl)
+      : SEED_CAFE.googleReviewUrl,
     coupons: Array.isArray(row.coupons)
       ? (row.coupons as CafeConfig["coupons"])
       : SEED_CAFE.coupons,

@@ -1527,6 +1527,7 @@ export function MenuExperience({
       {/* Item Customization Bottom Sheet */}
       <ItemSheet
         item={selectedItem}
+        allItems={items}
         currencySymbol={cafe.currencySymbol}
         onClose={() => setSelectedItem(null)}
         onAddToCart={(ci) => addCartItem(ci, cartBarRef.current)}
