@@ -82,6 +82,13 @@ function writeLocal<T>(key: string, value: T) {
   }
 }
 
+/**
+ * Strips `undefined` values recursively because Firestore rejects `undefined`.
+ */
+function sanitizeForFirestore<T>(data: T): T {
+  return JSON.parse(JSON.stringify(data)) as T;
+}
+
 function mapCafeDoc(id: string, row: Record<string, unknown>): CafeConfig {
   return {
     id,
@@ -193,12 +200,12 @@ export async function seedCafeToFirestore(
   if (!db) return false;
 
   const batch = writeBatch(db);
-  batch.set(doc(db, "cafes", cafe.id), cafe, { merge: true });
+  batch.set(doc(db, "cafes", cafe.id), sanitizeForFirestore(cafe), { merge: true });
   categories.forEach((c) => {
-    batch.set(doc(db, "categories", c.id), c, { merge: true });
+    batch.set(doc(db, "categories", c.id), sanitizeForFirestore(c), { merge: true });
   });
   items.forEach((m) => {
-    batch.set(doc(db, "menu_items", m.id), m, { merge: true });
+    batch.set(doc(db, "menu_items", m.id), sanitizeForFirestore(m), { merge: true });
   });
   await batch.commit();
 
@@ -294,7 +301,9 @@ export async function saveCafeBranding(
     const db = getFirebaseDb();
     if (db) {
       try {
-        await setDoc(doc(db, "cafes", cafe.id), cafe, { merge: true });
+        await setDoc(doc(db, "cafes", cafe.id), sanitizeForFirestore(cafe), {
+          merge: true,
+        });
       } catch {
         // Fallback to local if unauthenticated in demo mode
       }
@@ -314,7 +323,11 @@ export async function saveMenuItem(
     const db = getFirebaseDb();
     if (db) {
       try {
-        await setDoc(doc(db, "menu_items", item.id), item, { merge: true });
+        await setDoc(
+          doc(db, "menu_items", item.id),
+          sanitizeForFirestore(item),
+          { merge: true }
+        );
       } catch {
         // Fallback to local if unauthenticated in demo mode
       }
@@ -488,13 +501,16 @@ export async function placeOrder(order: CafeOrder): Promise<CafeOrder> {
     const db = getFirebaseDb();
     if (db) {
       try {
-        await setDoc(doc(db, "orders", order.id), {
-          ...order,
-          customerNote: order.customerNote ?? null,
-          couponCode: order.couponCode ?? null,
-        });
-      } catch {
-        // Fallback to local
+        await setDoc(
+          doc(db, "orders", order.id),
+          sanitizeForFirestore({
+            ...order,
+            customerNote: order.customerNote ?? null,
+            couponCode: order.couponCode ?? null,
+          })
+        );
+      } catch (err) {
+        console.error("[Firestore placeOrder]", err);
       }
     }
   }
@@ -605,9 +621,12 @@ export async function sendTableRequest(
     const db = getFirebaseDb();
     if (db) {
       try {
-        await setDoc(doc(db, "table_requests", req.id), req);
-      } catch {
-        // Fallback to local
+        await setDoc(
+          doc(db, "table_requests", req.id),
+          sanitizeForFirestore(req)
+        );
+      } catch (err) {
+        console.error("[Firestore sendTableRequest]", err);
       }
     }
   }
@@ -705,9 +724,13 @@ export async function submitOrderReview(
     const db = getFirebaseDb();
     if (db) {
       try {
-        await setDoc(doc(db, "reviews", review.id), review, { merge: true });
-      } catch {
-        // Fallback to local
+        await setDoc(
+          doc(db, "reviews", review.id),
+          sanitizeForFirestore(review),
+          { merge: true }
+        );
+      } catch (err) {
+        console.error("[Firestore submitOrderReview]", err);
       }
     }
   }

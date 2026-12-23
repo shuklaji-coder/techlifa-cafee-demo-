@@ -126,7 +126,7 @@ export function CartSheet({
           lineTotal: c.unitPrice * c.quantity,
           sizeName: c.selectedSize?.name ?? null,
           addonNames: c.selectedAddons.map((a) => a.name),
-          note: c.note || undefined,
+          ...(c.note.trim() ? { note: c.note.trim() } : {}),
         })),
         subtotal: totals.subtotal,
         discount: totals.discount,
