@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -123,9 +124,19 @@ export function StaffAuthGate({
     }
   };
 
-  const handleDemoAccess = () => {
+  const handleDemoAccess = async () => {
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem("techlifa_demo_staff", "1");
+    }
+    if (firebaseReady) {
+      const auth = getFirebaseAuth();
+      if (auth && !auth.currentUser) {
+        try {
+          await signInAnonymously(auth);
+        } catch {
+          // Anonymous auth may be disabled in Firebase Console; demo still works
+        }
+      }
     }
     setAuthorized(true);
   };
