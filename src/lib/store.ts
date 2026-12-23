@@ -528,23 +528,8 @@ export async function updateOrderStatus(
   cafeId: string,
   orderId: string,
   status: OrderStatus
-): Promise<CafeOrder | null> {
+): Promise<{ order: CafeOrder | null; remoteSynced: boolean; error?: string }> {
   const now = new Date().toISOString();
-
-  if (isFirebaseConfigured()) {
-    const db = getFirebaseDb();
-    if (db) {
-      try {
-        await updateDoc(doc(db, "orders", orderId), {
-          status,
-          updatedAt: now,
-        });
-      } catch {
-        // Fallback to local
-      }
-    }
-  }
-
   const existing = readLocal<CafeOrder[]>(
     STORAGE_KEYS.orders(cafeId),
     SEED_DEMO_ORDERS
@@ -557,9 +542,47 @@ export async function updateOrderStatus(
     }
     return o;
   });
+
+  let remoteSynced = false;
+  let errorMsg: string | undefined;
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        await updateDoc(doc(db, "orders", orderId), {
+          status,
+          updatedAt: now,
+        });
+        remoteSynced = true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        // If this was a seeded local order not yet in Firestore, create it
+        if (msg.includes("No document to update") || msg.includes("not-found")) {
+          const seedTarget = updatedOrder ?? existing.find((o) => o.id === orderId);
+          if (seedTarget) {
+            try {
+              await setDoc(
+                doc(db, "orders", orderId),
+                sanitizeForFirestore({ ...seedTarget, status, updatedAt: now })
+              );
+              remoteSynced = true;
+            } catch (err2) {
+              errorMsg = err2 instanceof Error ? err2.message : String(err2);
+              console.error("[Firestore updateOrderStatus upsert]", err2);
+            }
+          }
+        } else {
+          console.error("[Firestore updateOrderStatus]", err);
+          errorMsg = msg;
+        }
+      }
+    }
+  }
+
   writeLocal(STORAGE_KEYS.orders(cafeId), next);
   broadcast({ type: "orders_changed", cafeId });
-  return updatedOrder;
+  return { order: updatedOrder, remoteSynced, error: errorMsg };
 }
 
 // ---------- Table Requests (Call Waiter / Request Bill) ----------
@@ -747,6 +770,75 @@ export async function submitOrderReview(
 
 // ---------- Realtime Subscription Hook Helper ----------
 
+export function subscribeToOrderById(
+  cafeId: string,
+  orderId: string,
+  onOrderUpdate: (order: CafeOrder) => void
+): () => void {
+  const cleanups: Array<() => void> = [];
+
+  if (isFirebaseConfigured() && typeof window !== "undefined") {
+    const db = getFirebaseDb();
+    if (db) {
+      const unsub = onSnapshot(
+        doc(db, "orders", orderId),
+        (snap) => {
+          if (snap.exists()) {
+            const mapped = mapOrderDoc(snap.id, snap.data());
+            onOrderUpdate(mapped);
+          }
+        },
+        (err) => {
+          console.error("[Firestore subscribeToOrderById]", err);
+        }
+      );
+      cleanups.push(unsub);
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    const syncLocal = async () => {
+      const fresh = await fetchOrderById(cafeId, orderId);
+      if (fresh) onOrderUpdate(fresh);
+    };
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel(CHANNEL_NAME);
+      bc.onmessage = (msg) => {
+        const ev = msg.data as RealtimeEvent;
+        if (ev?.type === "orders_changed" && ev.cafeId === cafeId) {
+          syncLocal();
+        }
+      };
+    } catch {
+      bc = null;
+    }
+
+    const onCustom = (e: Event) => {
+      const ev = (e as CustomEvent<RealtimeEvent>).detail;
+      if (ev?.type === "orders_changed" && ev.cafeId === cafeId) {
+        syncLocal();
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && e.key.includes("orders_")) syncLocal();
+    };
+
+    window.addEventListener(CHANNEL_NAME, onCustom);
+    window.addEventListener("storage", onStorage);
+    cleanups.push(() => {
+      bc?.close();
+      window.removeEventListener(CHANNEL_NAME, onCustom);
+      window.removeEventListener("storage", onStorage);
+    });
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn());
+  };
+}
+
 export function subscribeToCafeRealtime(
   cafeId: string,
   callbacks: {
@@ -763,17 +855,14 @@ export function subscribeToCafeRealtime(
     const db = getFirebaseDb();
     if (db) {
       if (callbacks.onOrdersChange) {
-        let first = true;
         const unsub = onSnapshot(
           query(collection(db, "orders"), where("cafeId", "==", cafeId)),
           () => {
-            if (first) {
-              first = false;
-              return;
-            }
             callbacks.onOrdersChange?.();
           },
-          () => {}
+          (err) => {
+            console.error("[Firestore orders snapshot]", err);
+          }
         );
         cleanups.push(unsub);
       }

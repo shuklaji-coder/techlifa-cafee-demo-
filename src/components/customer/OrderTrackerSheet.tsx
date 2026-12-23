@@ -24,11 +24,10 @@ import {
 } from "@/lib/format";
 import { generateOrderBillPdf } from "@/lib/bill-pdf";
 import {
-  fetchOrderById,
   fetchOrderReview,
   sendTableRequest,
+  subscribeToOrderById,
   submitOrderReview,
-  subscribeToCafeRealtime,
 } from "@/lib/store";
 import { RippleButton } from "@/components/ui/MotionPrimitives";
 
@@ -130,22 +129,20 @@ export function OrderTrackerSheet({
 
   // Realtime subscription for order status changes & existing review check
   const orderId = order?.id;
+  const onOrderUpdateRef = useRef(onOrderUpdate);
+  onOrderUpdateRef.current = onOrderUpdate;
+
   useEffect(() => {
     if (!orderId) return;
     fetchOrderReview(cafe.id, orderId).then((rev) => {
       setExistingReview(rev);
     });
 
-    const syncOrder = async () => {
-      const fresh = await fetchOrderById(cafe.id, orderId);
-      if (fresh) onOrderUpdate(fresh);
-    };
-
-    const unsubscribe = subscribeToCafeRealtime(cafe.id, {
-      onOrdersChange: syncOrder,
+    const unsubscribe = subscribeToOrderById(cafe.id, orderId, (fresh) => {
+      onOrderUpdateRef.current(fresh);
     });
     return unsubscribe;
-  }, [cafe.id, orderId, onOrderUpdate]);
+  }, [cafe.id, orderId]);
 
   if (!order) return null;
 

@@ -32,7 +32,10 @@ import {
   subscribeToCafeRealtime,
   updateOrderStatus,
 } from "@/lib/store";
-import { DEFAULT_CAFE_SLUG } from "@/lib/firebase/config";
+import {
+  DEFAULT_CAFE_SLUG,
+  isFirebaseConfigured,
+} from "@/lib/firebase/config";
 import { CafeLogo, DietaryMark } from "@/components/ui/MotionPrimitives";
 
 const STATUS_META: Record<
@@ -115,6 +118,7 @@ export function KitchenBoard() {
   const [filter, setFilter] = useState<"active" | OrderStatus>("active");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [syncWarning, setSyncWarning] = useState<string | null>(null);
 
   const prevReceivedIdsRef = useRef<Set<string>>(new Set());
   const prevRequestIdsRef = useRef<Set<string>>(new Set());
@@ -160,15 +164,19 @@ export function KitchenBoard() {
     loadData(false);
   }, [loadData]);
 
+  const cafeId = cafe?.id;
+  const loadDataRef = useRef(loadData);
+  loadDataRef.current = loadData;
+
   useEffect(() => {
-    if (!cafe) return;
-    const unsub = subscribeToCafeRealtime(cafe.id, {
-      onOrdersChange: () => loadData(true),
-      onRequestsChange: () => loadData(true),
-      onCafeChange: () => loadData(false),
+    if (!cafeId) return;
+    const unsub = subscribeToCafeRealtime(cafeId, {
+      onOrdersChange: () => loadDataRef.current(true),
+      onRequestsChange: () => loadDataRef.current(true),
+      onCafeChange: () => loadDataRef.current(false),
     });
     return unsub;
-  }, [cafe, loadData]);
+  }, [cafeId]);
 
   const handleAdvanceStatus = async (order: CafeOrder) => {
     if (!cafe) return;
@@ -178,7 +186,13 @@ export function KitchenBoard() {
     setOrders((prev) =>
       prev.map((o) => (o.id === order.id ? { ...o, status: next } : o))
     );
-    await updateOrderStatus(cafe.id, order.id, next);
+    const res = await updateOrderStatus(cafe.id, order.id, next);
+    if (isFirebaseConfigured() && !res.remoteSynced) {
+      setSyncWarning(
+        "Status saved locally only — sign in with Firebase Auth (or allow order updates in Firestore Rules) to sync live to customer phones."
+      );
+      setTimeout(() => setSyncWarning(null), 6000);
+    }
   };
 
   const handleResolveRequest = async (reqId: string) => {
@@ -291,6 +305,14 @@ export function KitchenBoard() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+        {syncWarning && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-amber-500/50 bg-amber-500/15 px-4 py-3 text-xs font-semibold text-amber-200"
+          >
+            {syncWarning}
+          </div>
+        )}
         {/* Live Table Service Alerts (Waiter / Bill Requests) */}
         <AnimatePresence>
           {requests.length > 0 && (

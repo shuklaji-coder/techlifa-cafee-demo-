@@ -57,6 +57,7 @@ import {
   fetchOrderById,
   sendTableRequest,
   subscribeToCafeRealtime,
+  subscribeToOrderById,
 } from "@/lib/store";
 import {
   AnimatedPrice,
@@ -199,7 +200,14 @@ export function MenuExperience({
       const savedOrder = window.localStorage.getItem(
         `techlifa_active_order_${initialCafe.slug}_${tableNumber}`
       );
-      if (savedOrder) setActiveOrder(JSON.parse(savedOrder));
+      if (savedOrder) {
+        const parsed = JSON.parse(savedOrder) as CafeOrder;
+        setActiveOrder(parsed);
+        // Immediately sync latest status from Firestore in case it changed while closed
+        fetchOrderById(initialCafe.id, parsed.id).then((fresh) => {
+          if (fresh) setActiveOrder(fresh);
+        });
+      }
     } catch {
       // Ignore storage errors
     }
@@ -207,18 +215,18 @@ export function MenuExperience({
     const unsub = subscribeToCafeRealtime(initialCafe.id, {
       onMenuChange: refreshBundle,
       onCafeChange: refreshBundle,
-      onOrdersChange: async () => {
-        setActiveOrder((prev) => {
-          if (!prev) return prev;
-          fetchOrderById(initialCafe.id, prev.id).then((fresh) => {
-            if (fresh) setActiveOrder(fresh);
-          });
-          return prev;
-        });
-      },
     });
     return unsub;
   }, [initialCafe.id, initialCafe.slug, tableNumber, refreshBundle]);
+
+  // Direct realtime listener on the active order document
+  const activeOrderId = activeOrder?.id;
+  useEffect(() => {
+    if (!activeOrderId) return;
+    return subscribeToOrderById(initialCafe.id, activeOrderId, (fresh) => {
+      setActiveOrder(fresh);
+    });
+  }, [initialCafe.id, activeOrderId]);
 
   // Persist cart & active order locally for resilience
   useEffect(() => {

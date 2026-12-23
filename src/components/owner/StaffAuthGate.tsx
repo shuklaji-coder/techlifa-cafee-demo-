@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
 } from "firebase/auth";
 import { ArrowLeft, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { getFirebaseAuth } from "@/lib/firebase/client";
@@ -65,6 +66,26 @@ export function StaffAuthGate({
 
     setChecking(false);
   }, [demoAllowed, firebaseReady]);
+
+  useEffect(() => {
+    const handleSignOut = async () => {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("techlifa_demo_staff");
+      }
+      const auth = getFirebaseAuth();
+      if (auth) {
+        try {
+          await signOut(auth);
+        } catch {
+          // Ignore signout error
+        }
+      }
+      setAuthorized(false);
+    };
+    window.addEventListener("techlifa_staff_signout", handleSignOut);
+    return () =>
+      window.removeEventListener("techlifa_staff_signout", handleSignOut);
+  }, []);
 
   const handleFirebaseLogin = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -129,19 +129,20 @@ export function AdminDashboard() {
     loadAll();
   }, [loadAll]);
 
+  const cafeId = cafe?.id;
   useEffect(() => {
-    if (!cafe) return;
-    return subscribeToCafeRealtime(cafe.id, {
+    if (!cafeId) return;
+    return subscribeToCafeRealtime(cafeId, {
       onReviewsChange: async () => {
-        const rev = await fetchCafeReviews(cafe.id);
+        const rev = await fetchCafeReviews(cafeId);
         setReviews(rev);
       },
       onOrdersChange: async () => {
-        const ord = await fetchOrders(cafe.id);
+        const ord = await fetchOrders(cafeId);
         setOrders(ord);
       },
     });
-  }, [cafe]);
+  }, [cafeId]);
 
   const analytics = useMemo(() => {
     const todayStr = new Date().toDateString();
@@ -358,6 +359,16 @@ export function AdminDashboard() {
               <ChefHat className="h-3.5 w-3.5" />
               <span>Kitchen Board</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new Event("techlifa_staff_signout"));
+              }}
+              className="inline-flex h-10 items-center rounded-xl border border-border bg-surface-elevated px-3 text-xs font-semibold text-muted hover:text-ink"
+            >
+              Switch Auth
+            </button>
           </div>
         </div>
 
@@ -542,14 +553,20 @@ export function AdminDashboard() {
                                       : o
                                   )
                                 );
-                                await updateOrderStatus(
+                                const res = await updateOrderStatus(
                                   cafe.id,
                                   order.id,
                                   nextStatus
                                 );
-                                showToast(
-                                  `Order #${order.orderNumber} marked ${nextStatus}`
-                                );
+                                if (isFirebaseConfigured() && !res.remoteSynced) {
+                                  showToast(
+                                    "Updated locally only — Sign in with Firebase Auth (not Demo Portal) or allow orders update in Firestore Rules to sync live!"
+                                  );
+                                } else {
+                                  showToast(
+                                    `Order #${order.orderNumber} marked ${nextStatus}`
+                                  );
+                                }
                               }}
                               className="min-h-[38px] rounded-xl bg-accent px-3.5 text-xs font-bold text-accent-ink"
                             >
