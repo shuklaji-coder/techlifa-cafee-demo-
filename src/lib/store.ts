@@ -628,6 +628,7 @@ export async function uploadCafeImage(
 // ---------- Orders & Live Tracker ----------
 
 export async function fetchOrders(cafeId: string): Promise<CafeOrder[]> {
+  const defaultOrders = cafeId === SEED_CAFE.id ? SEED_DEMO_ORDERS : [];
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
     if (db) {
@@ -635,7 +636,7 @@ export async function fetchOrders(cafeId: string): Promise<CafeOrder[]> {
         const snap = await getDocs(
           query(collection(db, "orders"), where("cafeId", "==", cafeId))
         );
-        if (!snap.empty) {
+        if (!snap.empty || cafeId !== SEED_CAFE.id) {
           const mapped = snap.docs
             .map((d) => mapOrderDoc(d.id, d.data()))
             .sort(
@@ -655,7 +656,7 @@ export async function fetchOrders(cafeId: string): Promise<CafeOrder[]> {
 
   return readLocal<CafeOrder[]>(
     STORAGE_KEYS.orders(cafeId),
-    SEED_DEMO_ORDERS
+    defaultOrders
   ).sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
@@ -680,7 +681,7 @@ export async function fetchOrderById(
   }
   const orders = readLocal<CafeOrder[]>(
     STORAGE_KEYS.orders(cafeId),
-    SEED_DEMO_ORDERS
+    cafeId === SEED_CAFE.id ? SEED_DEMO_ORDERS : []
   );
   return orders.find((o) => o.id === orderId) ?? null;
 }
@@ -706,7 +707,7 @@ export async function placeOrder(order: CafeOrder): Promise<CafeOrder> {
 
   const existing = readLocal<CafeOrder[]>(
     STORAGE_KEYS.orders(order.cafeId),
-    SEED_DEMO_ORDERS
+    order.cafeId === SEED_CAFE.id ? SEED_DEMO_ORDERS : []
   );
   writeLocal(STORAGE_KEYS.orders(order.cafeId), [order, ...existing]);
   broadcast({ type: "orders_changed", cafeId: order.cafeId });
@@ -721,7 +722,7 @@ export async function updateOrderStatus(
   const now = new Date().toISOString();
   const existing = readLocal<CafeOrder[]>(
     STORAGE_KEYS.orders(cafeId),
-    SEED_DEMO_ORDERS
+    cafeId === SEED_CAFE.id ? SEED_DEMO_ORDERS : []
   );
   let updatedOrder: CafeOrder | null = null;
   const next = existing.map((o) => {
