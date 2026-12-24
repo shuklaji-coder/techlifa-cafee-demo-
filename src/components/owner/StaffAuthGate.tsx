@@ -107,6 +107,12 @@ export function StaffAuthGate({
       demoAllowed &&
       window.sessionStorage.getItem("techlifa_demo_staff") === "1"
     ) {
+      if (firebaseReady) {
+        const auth = getFirebaseAuth();
+        if (auth && !auth.currentUser) {
+          void signInAnonymously(auth).catch(() => {});
+        }
+      }
       setAuthorized(true);
       setChecking(false);
       return;
