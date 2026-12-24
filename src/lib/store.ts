@@ -13,6 +13,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { signInAnonymously } from "firebase/auth";
 import {
   buildStarterBundleForSlug,
   SEED_CAFE,
@@ -21,8 +22,12 @@ import {
   SEED_MENU_ITEMS,
 } from "@/data/seed";
 import { isValidCafeSlug, normalizeCafeSlug } from "@/lib/cafe-slugs";
-import { getFirebaseDb, getFirebaseStorage } from "@/lib/firebase/client";
-import { isFirebaseConfigured } from "@/lib/firebase/config";
+import {
+  getFirebaseAuth,
+  getFirebaseDb,
+  getFirebaseStorage,
+} from "@/lib/firebase/client";
+import { isDemoModeEnabled, isFirebaseConfigured } from "@/lib/firebase/config";
 import {
   CafeConfig,
   CafeOrder,
@@ -193,6 +198,30 @@ function mapRequestDoc(id: string, row: Record<string, unknown>): TableRequest {
 
 // ---------- Data Operations ----------
 
+async function ensureStaffAuthSession(): Promise<boolean> {
+  if (!isFirebaseConfigured()) return false;
+  const auth = getFirebaseAuth();
+  if (!auth) return false;
+  if (auth.currentUser) return true;
+
+  if (isDemoModeEnabled()) {
+    try {
+      await signInAnonymously(auth);
+      return Boolean(auth.currentUser);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Anonymous sign-in failed";
+      throw new Error(
+        `Firebase Auth session required (${msg}). Sign in with Email/Google or check Anonymous Auth in Firebase Console.`
+      );
+    }
+  }
+
+  throw new Error(
+    "Please sign in with your Firebase staff Email or Google account to save changes."
+  );
+}
+
 export async function seedCafeToFirestore(
   cafe: CafeConfig = SEED_CAFE,
   categories: MenuCategory[] = SEED_CATEGORIES,
@@ -202,15 +231,40 @@ export async function seedCafeToFirestore(
   const db = getFirebaseDb();
   if (!db) return false;
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, "cafes", cafe.id), sanitizeForFirestore(cafe), { merge: true });
-  categories.forEach((c) => {
-    batch.set(doc(db, "categories", c.id), sanitizeForFirestore(c), { merge: true });
-  });
-  items.forEach((m) => {
-    batch.set(doc(db, "menu_items", m.id), sanitizeForFirestore(m), { merge: true });
-  });
-  await batch.commit();
+  await ensureStaffAuthSession();
+
+  const ops: Array<{
+    col: string;
+    id: string;
+    data: Record<string, unknown>;
+  }> = [
+    {
+      col: "cafes",
+      id: cafe.id,
+      data: sanitizeForFirestore(cafe) as unknown as Record<string, unknown>,
+    },
+    ...categories.map((c) => ({
+      col: "categories",
+      id: c.id,
+      data: sanitizeForFirestore(c) as unknown as Record<string, unknown>,
+    })),
+    ...items.map((m) => ({
+      col: "menu_items",
+      id: m.id,
+      data: sanitizeForFirestore(m) as unknown as Record<string, unknown>,
+    })),
+  ];
+
+  // Commit in small batches (5 writes) so Firestore security rule checks stay under per-batch limits
+  const CHUNK_SIZE = 5;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const chunk = ops.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    chunk.forEach((op) => {
+      batch.set(doc(db, op.col, op.id), op.data, { merge: true });
+    });
+    await batch.commit();
+  }
 
   broadcast({ type: "cafe_changed", slug: cafe.slug });
   broadcast({ type: "menu_changed", cafeId: cafe.id });
