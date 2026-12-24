@@ -111,7 +111,11 @@ function formatAge(iso: string): string {
   return `${hrs}h ${diffMins % 60}m ago`;
 }
 
-export function KitchenBoard() {
+export function KitchenBoard({
+  cafeSlug = DEFAULT_CAFE_SLUG,
+}: {
+  cafeSlug?: string;
+}) {
   const [cafe, setCafe] = useState<CafeConfig | null>(null);
   const [orders, setOrders] = useState<CafeOrder[]>([]);
   const [requests, setRequests] = useState<TableRequest[]>([]);
@@ -126,7 +130,7 @@ export function KitchenBoard() {
 
   const loadData = useCallback(
     async (playAlertIfNew = false) => {
-      const bundle = await fetchCafeBundle(DEFAULT_CAFE_SLUG);
+      const bundle = await fetchCafeBundle(cafeSlug);
       setCafe(bundle.cafe);
 
       const [freshOrders, freshReqs] = await Promise.all([
@@ -157,7 +161,7 @@ export function KitchenBoard() {
       setRequests(freshReqs);
       setLoading(false);
     },
-    [soundEnabled]
+    [cafeSlug, soundEnabled]
   );
 
   useEffect(() => {
@@ -286,7 +290,7 @@ export function KitchenBoard() {
             </button>
 
             <Link
-              href={`/${cafe?.slug ?? DEFAULT_CAFE_SLUG}`}
+              href={`/${cafe?.slug ?? cafeSlug}`}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-surface-elevated px-3 text-xs font-semibold text-ink hover:border-accent/40"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -294,11 +298,18 @@ export function KitchenBoard() {
             </Link>
 
             <Link
-              href="/admin"
+              href={`/${cafe?.slug ?? cafeSlug}/admin`}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink"
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
               <span>Admin</span>
+            </Link>
+
+            <Link
+              href="/master"
+              className="inline-flex h-10 items-center rounded-xl border border-border bg-surface-elevated px-3 text-xs font-semibold text-ink hover:border-accent/40"
+            >
+              All Cafes
             </Link>
           </div>
         </div>

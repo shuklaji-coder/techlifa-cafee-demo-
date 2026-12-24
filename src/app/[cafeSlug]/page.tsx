@@ -2,20 +2,19 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MenuExperience } from "@/components/customer/MenuExperience";
 import { loadServerCafeBundle } from "@/lib/server-cafe";
+import { isValidCafeSlug } from "@/lib/cafe-slugs";
 
 interface CafePageProps {
   params: Promise<{ cafeSlug: string }>;
   searchParams: Promise<{ table?: string }>;
 }
 
-const RESERVED_SLUGS = new Set(["api", "kitchen", "admin", "offline"]);
-
 export async function generateMetadata({
   params,
   searchParams,
 }: CafePageProps): Promise<Metadata> {
   const { cafeSlug } = await params;
-  if (cafeSlug.includes(".") || RESERVED_SLUGS.has(cafeSlug)) {
+  if (!isValidCafeSlug(cafeSlug)) {
     return { title: "Not Found" };
   }
   const { table } = await searchParams;
@@ -32,7 +31,7 @@ export default async function CafeMenuPage({
   searchParams,
 }: CafePageProps) {
   const { cafeSlug } = await params;
-  if (cafeSlug.includes(".") || RESERVED_SLUGS.has(cafeSlug)) {
+  if (!isValidCafeSlug(cafeSlug)) {
     notFound();
   }
   const { table } = await searchParams;

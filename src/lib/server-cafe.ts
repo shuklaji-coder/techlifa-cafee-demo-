@@ -1,5 +1,8 @@
 import { collection, getDocs, limit, query, where } from "firebase/firestore";
-import { SEED_CAFE, SEED_CATEGORIES, SEED_MENU_ITEMS } from "@/data/seed";
+import {
+  buildStarterBundleForSlug,
+  SEED_CAFE,
+} from "@/data/seed";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { CafeConfig, MenuCategory, MenuItem } from "@/types/cafe";
@@ -49,6 +52,7 @@ export async function loadServerCafeBundle(slug: string): Promise<{
             googleReviewUrl: raw.googleReviewUrl
               ? String(raw.googleReviewUrl)
               : SEED_CAFE.googleReviewUrl,
+            ownerEmail: raw.ownerEmail ? String(raw.ownerEmail) : undefined,
             coupons: Array.isArray(raw.coupons)
               ? (raw.coupons as CafeConfig["coupons"])
               : SEED_CAFE.coupons,
@@ -113,7 +117,10 @@ export async function loadServerCafeBundle(slug: string): Promise<{
             })
             .sort((a, b) => a.sortOrder - b.sortOrder);
 
-          if (categories.length > 0 && items.length > 0) {
+          if (categories.length > 0 || items.length > 0) {
+            return { cafe, categories, items };
+          }
+          if (cafe.slug !== SEED_CAFE.slug) {
             return { cafe, categories, items };
           }
         }
@@ -123,9 +130,5 @@ export async function loadServerCafeBundle(slug: string): Promise<{
     }
   }
 
-  return {
-    cafe: slug === SEED_CAFE.slug ? SEED_CAFE : { ...SEED_CAFE, slug },
-    categories: SEED_CATEGORIES,
-    items: SEED_MENU_ITEMS,
-  };
+  return buildStarterBundleForSlug(slug);
 }

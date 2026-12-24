@@ -24,3 +24,17 @@ export function isDemoModeEnabled(): boolean {
 
 export const DEFAULT_CAFE_SLUG =
   process.env.NEXT_PUBLIC_DEFAULT_CAFE_SLUG || "cafewala";
+
+export function getSuperAdminEmails(): string[] {
+  const raw = process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAILS || "";
+  return raw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isSuperAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return getSuperAdminEmails().includes(email.trim().toLowerCase());
+}
+

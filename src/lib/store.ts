@@ -14,11 +14,13 @@ import {
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import {
+  buildStarterBundleForSlug,
   SEED_CAFE,
   SEED_CATEGORIES,
   SEED_DEMO_ORDERS,
   SEED_MENU_ITEMS,
 } from "@/data/seed";
+import { isValidCafeSlug, normalizeCafeSlug } from "@/lib/cafe-slugs";
 import { getFirebaseDb, getFirebaseStorage } from "@/lib/firebase/client";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import {
@@ -112,6 +114,7 @@ function mapCafeDoc(id: string, row: Record<string, unknown>): CafeConfig {
     googleReviewUrl: row.googleReviewUrl
       ? String(row.googleReviewUrl)
       : SEED_CAFE.googleReviewUrl,
+    ownerEmail: row.ownerEmail ? String(row.ownerEmail) : undefined,
     coupons: Array.isArray(row.coupons)
       ? (row.coupons as CafeConfig["coupons"])
       : SEED_CAFE.coupons,
@@ -214,17 +217,137 @@ export async function seedCafeToFirestore(
   return true;
 }
 
+export async function fetchAllCafes(): Promise<CafeConfig[]> {
+  const bySlug = new Map<string, CafeConfig>();
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      try {
+        const snap = await getDocs(collection(db, "cafes"));
+        snap.docs.forEach((d) => {
+          const mapped = mapCafeDoc(d.id, d.data());
+          bySlug.set(mapped.slug, mapped);
+        });
+      } catch {
+        // Fallback to local cache when offline or unauthenticated
+      }
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (key && key.startsWith("techlifa_cafe_")) {
+          const raw = window.localStorage.getItem(key);
+          if (raw) {
+            const parsed = JSON.parse(raw) as CafeConfig;
+            if (parsed?.slug && !bySlug.has(parsed.slug)) {
+              bySlug.set(parsed.slug, parsed);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore localStorage scan errors
+    }
+  }
+
+  if (!bySlug.has(SEED_CAFE.slug)) {
+    bySlug.set(SEED_CAFE.slug, SEED_CAFE);
+  }
+
+  return Array.from(bySlug.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+}
+
+export interface CreateCafeInput {
+  name: string;
+  slug: string;
+  tagline?: string;
+  address?: string;
+  whatsappNumber?: string;
+  upiId?: string;
+  gstPercent?: number;
+  skin?: CafeConfig["skin"];
+  wifiSsid?: string;
+  wifiPassword?: string;
+  googleReviewUrl?: string;
+  ownerEmail?: string;
+  seedStarterMenu?: boolean;
+}
+
+export async function createCafeInStore(input: CreateCafeInput): Promise<{
+  cafe: CafeConfig;
+  categories: MenuCategory[];
+  items: MenuItem[];
+  persistedToFirestore: boolean;
+}> {
+  const cleanSlug = normalizeCafeSlug(input.slug || input.name);
+  if (!isValidCafeSlug(cleanSlug)) {
+    throw new Error(
+      "Choose a valid URL slug (letters, numbers, hyphens; avoid reserved words like admin, kitchen, master)."
+    );
+  }
+
+  const existing = await fetchAllCafes();
+  if (existing.some((c) => c.slug === cleanSlug)) {
+    throw new Error(`A cafe with slug "/${cleanSlug}" already exists.`);
+  }
+
+  const starter = buildStarterBundleForSlug(cleanSlug, {
+    name: input.name.trim(),
+    tagline: input.tagline?.trim() || "Specialty Coffee & All-Day Kitchen",
+    address: input.address?.trim() || "",
+    whatsappNumber:
+      input.whatsappNumber?.replace(/\D/g, "") || SEED_CAFE.whatsappNumber,
+    upiId: input.upiId?.trim() || `${cleanSlug.replace(/-/g, "")}@okaxis`,
+    gstPercent:
+      typeof input.gstPercent === "number" ? input.gstPercent : SEED_CAFE.gstPercent,
+    skin: input.skin || "espresso",
+    wifiSsid: input.wifiSsid?.trim(),
+    wifiPassword: input.wifiPassword?.trim() || SEED_CAFE.wifiPassword,
+    googleReviewUrl: input.googleReviewUrl?.trim(),
+    ownerEmail: input.ownerEmail?.trim().toLowerCase() || undefined,
+  });
+
+  const categories = starter.categories;
+  const items = input.seedStarterMenu === false ? [] : starter.items;
+
+  let persistedToFirestore = false;
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      await seedCafeToFirestore(starter.cafe, categories, items);
+      persistedToFirestore = true;
+    }
+  }
+
+  writeLocal(STORAGE_KEYS.cafe(starter.cafe.slug), starter.cafe);
+  writeLocal(STORAGE_KEYS.categories(starter.cafe.id), categories);
+  writeLocal(STORAGE_KEYS.items(starter.cafe.id), items);
+  broadcast({ type: "cafe_changed", slug: starter.cafe.slug });
+  broadcast({ type: "menu_changed", cafeId: starter.cafe.id });
+
+  return {
+    cafe: starter.cafe,
+    categories,
+    items,
+    persistedToFirestore,
+  };
+}
+
 export async function fetchCafeBundle(slug: string): Promise<{
   cafe: CafeConfig;
   categories: MenuCategory[];
   items: MenuItem[];
   fromCache?: boolean;
 }> {
-  const normalizedSlug = slug || SEED_CAFE.slug;
-  const fallbackCafe =
-    normalizedSlug === SEED_CAFE.slug
-      ? SEED_CAFE
-      : { ...SEED_CAFE, slug: normalizedSlug };
+  const normalizedSlug = normalizeCafeSlug(slug) || SEED_CAFE.slug;
+  const starter = buildStarterBundleForSlug(normalizedSlug);
+  const fallbackCafe = starter.cafe;
 
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
@@ -265,7 +388,11 @@ export async function fetchCafeBundle(slug: string): Promise<{
             .map((d) => mapMenuItemDoc(d.id, d.data()))
             .sort((a, b) => a.sortOrder - b.sortOrder);
 
-          if (categories.length > 0 || items.length > 0) {
+          if (
+            categories.length > 0 ||
+            items.length > 0 ||
+            cafe.slug !== SEED_CAFE.slug
+          ) {
             writeLocal(STORAGE_KEYS.cafe(normalizedSlug), cafe);
             writeLocal(STORAGE_KEYS.categories(cafe.id), categories);
             writeLocal(STORAGE_KEYS.items(cafe.id), items);
@@ -284,11 +411,11 @@ export async function fetchCafeBundle(slug: string): Promise<{
   );
   const categories = readLocal<MenuCategory[]>(
     STORAGE_KEYS.categories(cafe.id),
-    SEED_CATEGORIES
+    starter.categories
   ).sort((a, b) => a.sortOrder - b.sortOrder);
   const items = readLocal<MenuItem[]>(
     STORAGE_KEYS.items(cafe.id),
-    SEED_MENU_ITEMS
+    starter.items
   ).sort((a, b) => a.sortOrder - b.sortOrder);
 
   return { cafe, categories, items, fromCache: true };
@@ -297,22 +424,30 @@ export async function fetchCafeBundle(slug: string): Promise<{
 export async function saveCafeBranding(
   cafe: CafeConfig
 ): Promise<CafeConfig> {
+  const normalizedCafe: CafeConfig = {
+    ...cafe,
+    ownerEmail: cafe.ownerEmail?.trim().toLowerCase() || undefined,
+  };
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
     if (db) {
       try {
-        await setDoc(doc(db, "cafes", cafe.id), sanitizeForFirestore(cafe), {
-          merge: true,
-        });
+        await setDoc(
+          doc(db, "cafes", normalizedCafe.id),
+          sanitizeForFirestore(normalizedCafe),
+          {
+            merge: true,
+          }
+        );
       } catch {
         // Fallback to local if unauthenticated in demo mode
       }
     }
   }
 
-  writeLocal(STORAGE_KEYS.cafe(cafe.slug), cafe);
-  broadcast({ type: "cafe_changed", slug: cafe.slug });
-  return cafe;
+  writeLocal(STORAGE_KEYS.cafe(normalizedCafe.slug), normalizedCafe);
+  broadcast({ type: "cafe_changed", slug: normalizedCafe.slug });
+  return normalizedCafe;
 }
 
 export async function saveMenuItem(
@@ -336,7 +471,7 @@ export async function saveMenuItem(
 
   const current = readLocal<MenuItem[]>(
     STORAGE_KEYS.items(item.cafeId),
-    SEED_MENU_ITEMS
+    item.cafeId === SEED_CAFE.id ? SEED_MENU_ITEMS : []
   );
   const exists = current.some((m) => m.id === item.id);
   const updated =
@@ -365,7 +500,7 @@ export async function deleteMenuItem(
 
   const current = readLocal<MenuItem[]>(
     STORAGE_KEYS.items(cafeId),
-    SEED_MENU_ITEMS
+    cafeId === SEED_CAFE.id ? SEED_MENU_ITEMS : []
   );
   writeLocal(
     STORAGE_KEYS.items(cafeId),

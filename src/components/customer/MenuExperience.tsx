@@ -700,7 +700,7 @@ export function MenuExperience({
               </button>
 
               <Link
-                href="/kitchen"
+                href={`/${cafe.slug}/kitchen`}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:ring-accent/70"
               >
                 <span className="relative flex h-2 w-2">
@@ -712,7 +712,7 @@ export function MenuExperience({
               </Link>
 
               <Link
-                href="/admin"
+                href={`/${cafe.slug}/admin`}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-black/50 px-3 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:ring-accent/70"
               >
                 <LayoutDashboard className="h-3.5 w-3.5 text-accent" />

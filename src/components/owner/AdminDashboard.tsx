@@ -90,7 +90,11 @@ const EMPTY_ITEM = (cafeId: string, categoryId: string): MenuItem => ({
   sortOrder: 99,
 });
 
-export function AdminDashboard() {
+export function AdminDashboard({
+  cafeSlug = DEFAULT_CAFE_SLUG,
+}: {
+  cafeSlug?: string;
+}) {
   const [tab, setTab] = useState<AdminTab>("menu");
   const [cafe, setCafe] = useState<CafeConfig | null>(null);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
@@ -112,7 +116,7 @@ export function AdminDashboard() {
   };
 
   const loadAll = useCallback(async () => {
-    const bundle = await fetchCafeBundle(DEFAULT_CAFE_SLUG);
+    const bundle = await fetchCafeBundle(cafeSlug);
     setCafe(bundle.cafe);
     setCategories(bundle.categories);
     setItems(bundle.items);
@@ -123,7 +127,7 @@ export function AdminDashboard() {
     setReviews(rev);
     setOrders(ord);
     setLoading(false);
-  }, []);
+  }, [cafeSlug]);
 
   useEffect(() => {
     loadAll();
@@ -353,11 +357,18 @@ export function AdminDashboard() {
             </Link>
 
             <Link
-              href="/kitchen"
+              href={`/${cafe.slug}/kitchen`}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink"
             >
               <ChefHat className="h-3.5 w-3.5" />
               <span>Kitchen Board</span>
+            </Link>
+
+            <Link
+              href="/master"
+              className="inline-flex h-10 items-center rounded-xl border border-border bg-surface-elevated px-3 text-xs font-semibold text-ink hover:border-accent/50"
+            >
+              All Cafes
             </Link>
 
             <button
@@ -964,6 +975,29 @@ export function AdminDashboard() {
                   <p className="mt-1 text-[11px] text-muted">
                     Guests giving 4★ or 5★ see a 1-tap button to post on Google
                     Maps; 1–3★ stay private here.
+                  </p>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="brand-owner-email"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Owner Access Email (optional lock)
+                  </label>
+                  <input
+                    id="brand-owner-email"
+                    type="email"
+                    value={cafe.ownerEmail ?? ""}
+                    onChange={(e) =>
+                      setCafe({ ...cafe, ownerEmail: e.target.value })
+                    }
+                    placeholder="owner@cafe.in"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-elevated px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-muted">
+                    When set, only this email (or Techlifa Super Admins) can open
+                    this cafe&apos;s Admin &amp; Kitchen panels.
                   </p>
                 </div>
               </div>

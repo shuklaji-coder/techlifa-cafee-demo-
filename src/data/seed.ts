@@ -544,3 +544,63 @@ export const SEED_DEMO_ORDERS: CafeOrder[] = [
     updatedAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
   },
 ];
+
+/**
+ * Generates an isolated cafe bundle (unique cafeId, categoryIds, itemIds) for any slug
+ * so multiple cafes share one Firestore database without overwriting each other.
+ */
+export function buildStarterBundleForSlug(
+  slug: string,
+  overrides: Partial<CafeConfig> = {}
+): {
+  cafe: CafeConfig;
+  categories: MenuCategory[];
+  items: MenuItem[];
+} {
+  const cleanSlug = slug.trim().toLowerCase() || SEED_CAFE.slug;
+  if (cleanSlug === SEED_CAFE.slug) {
+    return {
+      cafe: { ...SEED_CAFE, ...overrides, id: SEED_CAFE.id, slug: SEED_CAFE.slug },
+      categories: SEED_CATEGORIES.map((c) => ({ ...c })),
+      items: SEED_MENU_ITEMS.map((item) => ({ ...item })),
+    };
+  }
+
+  const cafeId = `cafe-${cleanSlug}`;
+  const displayName =
+    overrides.name?.trim() ||
+    cleanSlug
+      .split("-")
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+
+  const cafe: CafeConfig = {
+    ...SEED_CAFE,
+    ...overrides,
+    id: cafeId,
+    slug: cleanSlug,
+    name: displayName,
+    upiId: overrides.upiId?.trim() || `${cleanSlug.replace(/-/g, "")}@okaxis`,
+    wifiSsid: overrides.wifiSsid?.trim() || `${displayName.replace(/\s+/g, "_")}_Guest`,
+    googleReviewUrl:
+      overrides.googleReviewUrl?.trim() ||
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayName)}`,
+  };
+
+  const categories: MenuCategory[] = SEED_CATEGORIES.map((cat) => ({
+    ...cat,
+    id: `${cleanSlug}--${cat.id}`,
+    cafeId,
+  }));
+
+  const items: MenuItem[] = SEED_MENU_ITEMS.map((item) => ({
+    ...item,
+    id: `${cleanSlug}--${item.id}`,
+    cafeId,
+    categoryId: `${cleanSlug}--${item.categoryId}`,
+  }));
+
+  return { cafe, categories, items };
+}
+
